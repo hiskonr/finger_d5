@@ -3,15 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>دوام — KPI اليومي</title>
+  <title>دوام — KPI</title>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
-    body { margin: 0; background: #f4f7fb; color: #0f172a; padding-bottom: 80px; }
+    body { margin: 0; background: #f4f7fb; color: #0f172a; padding-bottom: 84px; }
     .container { max-width: 440px; margin: 0 auto; padding: 20px; }
     .card { background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,0.05); margin-bottom: 14px; }
-    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
-    input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; }
-    .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #1d63ed; color: #fff; font-weight: 600; cursor: pointer; margin-top: 14px; }
+    label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+    select { width: 100%; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; }
+    .metric { padding: 12px 0; border-bottom: 1px solid #f1f5f9; }
+    .metric:last-of-type { border-bottom: none; }
+    .metric-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .val-badge { background: #eff6ff; color: #1d63ed; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-size: 15px; min-width: 44px; text-align: center; }
+    .controls { display: flex; align-items: center; gap: 10px; }
+    .step-btn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 18px; font-weight: bold; cursor: pointer; }
+    input[type="range"] { flex: 1; accent-color: #1d63ed; height: 6px; }
+    .btn { width: 100%; padding: 13px; border: none; border-radius: 12px; background: #1d63ed; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 14px; }
     .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-around; padding: 12px; }
     .bottom-nav a { text-decoration: none; color: #64748b; font-weight: 600; font-size: 14px; }
     .bottom-nav a.active { color: #1d63ed; }
@@ -19,8 +26,8 @@
 </head>
 <body>
   <div class="container">
-    <h2 style="margin:0 0 6px">تسجيل KPI اليومي</h2>
-    <p style="margin:0 0 16px;color:#64748b;font-size:14px">أدخل تفاصيل العملاء والمبيعات لشفتك اليوم.</p>
+    <h2 style="margin:0 0 6px">KPI اليومي</h2>
+    <p style="margin:0 0 16px;color:#64748b;font-size:14px">اختر الشفت وحرّك المؤشر أو استخدم الأزرار من 0 إلى 100.</p>
 
     <div class="card">
       <label for="shift">الشفت</label>
@@ -29,21 +36,47 @@
         <option value="بتوين" {% if default_shift == 'بتوين' %}selected{% endif %}>بتوين (Between)</option>
         <option value="نايت" {% if default_shift == 'نايت' %}selected{% endif %}>نايت (Night)</option>
       </select>
+    </div>
 
-      <label for="customers">عدد العملاء</label>
-      <input id="customers" type="number" min="0" value="0" />
+    <div class="card">
+      <div class="metric">
+        <div class="metric-head"><span>عدد العملاء</span><span class="val-badge" id="v-customers">0</span></div>
+        <div class="controls">
+          <button class="step-btn" onclick="step('customers', -1)">-</button>
+          <input id="customers" type="range" min="0" max="100" value="0" oninput="sync('customers')" />
+          <button class="step-btn" onclick="step('customers', 1)">+</button>
+        </div>
+      </div>
 
-      <label for="invoices">عدد الفواتير (المشتريات)</label>
-      <input id="invoices" type="number" min="0" value="0" />
+      <div class="metric">
+        <div class="metric-head"><span>كم آيتم / فاتورة فوفا</span><span class="val-badge" id="v-invoices">0</span></div>
+        <div class="controls">
+          <button class="step-btn" onclick="step('invoices', -1)">-</button>
+          <input id="invoices" type="range" min="0" max="100" value="0" oninput="sync('invoices')" />
+          <button class="step-btn" onclick="step('invoices', 1)">+</button>
+        </div>
+      </div>
 
-      <label for="named">باسم (فوفا)</label>
-      <input id="named" type="number" min="0" value="0" />
+      <div class="metric">
+        <div class="metric-head"><span>عملاء مسجلين باسم (فوفا)</span><span class="val-badge" id="v-named">0</span></div>
+        <div class="controls">
+          <button class="step-btn" onclick="step('named', -1)">-</button>
+          <input id="named" type="range" min="0" max="100" value="0" oninput="sync('named')" />
+          <button class="step-btn" onclick="step('named', 1)">+</button>
+        </div>
+      </div>
 
-      <label for="unnamed">بدون اسم</label>
-      <input id="unnamed" type="number" min="0" value="0" />
+      <div class="metric">
+        <div class="metric-head"><span>عملاء غير مسجلين (بدون اسم)</span><span class="val-badge" id="v-unnamed">0</span></div>
+        <div class="controls">
+          <button class="step-btn" onclick="step('unnamed', -1)">-</button>
+          <input id="unnamed" type="range" min="0" max="100" value="0" oninput="sync('unnamed')" />
+          <button class="step-btn" onclick="step('unnamed', 1)">+</button>
+        </div>
+      </div>
 
       <button class="btn" onclick="submitKpi()">حفظ KPI</button>
-      <div id="kpi-msg" style="font-size:13px;margin-top:10px"></div>
+      <div id="kpi-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
     </div>
   </div>
 
@@ -54,6 +87,15 @@
   </nav>
 
   <script>
+    function sync(id) {
+      document.getElementById('v-' + id).textContent = document.getElementById(id).value;
+    }
+    function step(id, delta) {
+      const el = document.getElementById(id);
+      const next = Math.max(0, Math.min(100, parseInt(el.value || '0', 10) + delta));
+      el.value = next;
+      sync(id);
+    }
     async function submitKpi() {
       const msg = document.getElementById('kpi-msg');
       const res = await fetch('/api/kpi', {
