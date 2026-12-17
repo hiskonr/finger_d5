@@ -128,6 +128,23 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS stock_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                date_str TEXT NOT NULL,
+                shift TEXT NOT NULL CHECK(shift IN ('مور', 'بتوين', 'نايت')),
+                notes TEXT NOT NULL DEFAULT '',
+                received_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS shift_departures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                date_str TEXT NOT NULL,
+                shift TEXT NOT NULL CHECK(shift IN ('مور', 'بتوين', 'نايت')),
+                departed_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS system_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL

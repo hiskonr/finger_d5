@@ -78,6 +78,31 @@
       <button class="btn" onclick="submitKpi()">حفظ KPI</button>
       <div id="kpi-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
     </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:16px">استلام الـ Stock</h3>
+      <label for="stock-shift">الشفت</label>
+      <select id="stock-shift" style="margin-bottom:10px">
+        <option value="مور">مور (Morning)</option>
+        <option value="بتوين">بتوين (Between)</option>
+        <option value="نايت">نايت (Night)</option>
+      </select>
+      <input id="stock-notes" placeholder="ملاحظات استلام الـ Stock (اختياري)" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px" />
+      <button class="btn" style="background:#0f766e" onclick="submitStock()">تم استلام الـ Stock</button>
+      <div id="stock-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:16px">مواعيد الانصراف</h3>
+      <label for="dep-shift">اختر الشفت</label>
+      <select id="dep-shift" style="margin-bottom:10px">
+        <option value="مور">مور (Morning)</option>
+        <option value="بتوين">بتوين (Between)</option>
+        <option value="نايت">نايت (Night)</option>
+      </select>
+      <button class="btn" style="background:#0f172a" onclick="submitDeparture()">تم (تسجيل الانصراف الآن)</button>
+      <div id="dep-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
+    </div>
   </div>
 
   <nav class="bottom-nav">
@@ -115,6 +140,41 @@
       } else {
         msg.style.color = '#b91c1c';
         msg.textContent = (await res.json()).error || 'حدث خطأ';
+      }
+    }
+    async function submitStock() {
+      const msg = document.getElementById('stock-msg');
+      const res = await fetch('/api/stock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          shift: document.getElementById('stock-shift').value,
+          notes: document.getElementById('stock-notes').value
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        msg.style.color = '#15803d';
+        msg.textContent = `تم استلام الـ Stock الساعة ${data.received_at}`;
+      } else {
+        msg.style.color = '#b91c1c';
+        msg.textContent = data.error || 'حدث خطأ';
+      }
+    }
+    async function submitDeparture() {
+      const msg = document.getElementById('dep-msg');
+      const res = await fetch('/api/departure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shift: document.getElementById('dep-shift').value })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        msg.style.color = '#15803d';
+        msg.textContent = `تم تسجيل انصراف شفت (${data.shift}) الساعة ${data.departed_at}`;
+      } else {
+        msg.style.color = '#b91c1c';
+        msg.textContent = data.error || 'حدث خطأ';
       }
     }
   </script>

@@ -457,17 +457,16 @@ def create_app() -> Flask:
 
         wb = Workbook()
         ws = wb.active
-        ws.title = "تقرير KPI"
+        ws.title = "KPI"
         ws.append(
             [
-                "التاريخ",
-                "الموظف",
-                "الشفت",
-                "وقت الحضور",
-                "عدد العملاء",
-                "عدد الفواتير",
-                "باسم (فوفا)",
-                "بدون اسم",
+                "Date",
+                "Employee Name",
+                "Footfall",
+                "Orders (FUFA Only)",
+                "Shift",
+                "Customer Data invoice (name - phone - email nit must)",
+                "customer date without name",
             ]
         )
         for r in rows:
@@ -475,10 +474,9 @@ def create_app() -> Flask:
                 [
                     r["date_str"],
                     r["employee_name"],
-                    r["shift"],
-                    r["check_in_at"][:19] if r["check_in_at"] else "-",
                     r["customers_count"],
                     r["invoices_count"],
+                    r["shift"],
                     r["named_fofa_count"],
                     r["unnamed_count"],
                 ]
@@ -598,6 +596,45 @@ def create_app() -> Flask:
         finally:
             conn.close()
         return jsonify({"ok": True}), 201
+
+    @app.route("/api/stock", methods=["POST"])
+    @login_required
+    def api_submit_stock():
+        data = request.get_json(silent=True) or {}
+        shift = data.get("shift", "مور")
+        if shift not in ("مور", "بتوين", "نايت"):
+            return jsonify({"error": "الشفت غير صالح"}), 400
+        notes = (data.get("notes") or "").strip()
+        now_cairo = datetime.now(CAIRO_TZ)
+        conn = get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO stock_records (user_id, date_str, shift, notes, received_at) VALUES (?, ?, ?, ?, ?)",
+                (g.user["id"], now_cairo.strftime("%Y-%m-%d"), shift, notes, now_cairo.isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True, "received_at": now_cairo.strftime("%H:%M:%S")}), 201
+
+    @app.route("/api/departure", methods=["POST"])
+    @login_required
+    def api_submit_departure():
+        data = request.get_json(silent=True) or {}
+        shift = data.get("shift", "مور")
+        if shift not in ("مور", "بتوين", "نايت"):
+            return jsonify({"error": "الشفت غير صالح"}), 400
+        now_cairo = datetime.now(CAIRO_TZ)
+        conn = get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO shift_departures (user_id, date_str, shift, departed_at) VALUES (?, ?, ?, ?)",
+                (g.user["id"], now_cairo.strftime("%Y-%m-%d"), shift, now_cairo.isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True, "departed_at": now_cairo.strftime("%H:%M:%S"), "shift": shift}), 201
 
     @app.route("/api/employee/face-consent", methods=["POST"])
     @login_required
