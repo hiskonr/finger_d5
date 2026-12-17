@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دوام — KPI اليومي</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; background: #f4f7fb; color: #0f172a; padding-bottom: 80px; }
+    .container { max-width: 440px; margin: 0 auto; padding: 20px; }
+    .card { background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,0.05); margin-bottom: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #1d63ed; color: #fff; font-weight: 600; cursor: pointer; margin-top: 14px; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-around; padding: 12px; }
+    .bottom-nav a { text-decoration: none; color: #64748b; font-weight: 600; font-size: 14px; }
+    .bottom-nav a.active { color: #1d63ed; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2 style="margin:0 0 6px">تسجيل KPI اليومي</h2>
+    <p style="margin:0 0 16px;color:#64748b;font-size:14px">أدخل تفاصيل العملاء والمبيعات لشفتك اليوم.</p>
+
+    <div class="card">
+      <label for="shift">الشفت</label>
+      <select id="shift">
+        <option value="مور" {% if default_shift == 'مور' %}selected{% endif %}>مور (Morning)</option>
+        <option value="بتوين" {% if default_shift == 'بتوين' %}selected{% endif %}>بتوين (Between)</option>
+        <option value="نايت" {% if default_shift == 'نايت' %}selected{% endif %}>نايت (Night)</option>
+      </select>
+
+      <label for="customers">عدد العملاء</label>
+      <input id="customers" type="number" min="0" value="0" />
+
+      <label for="invoices">عدد الفواتير (المشتريات)</label>
+      <input id="invoices" type="number" min="0" value="0" />
+
+      <label for="named">باسم (فوفا)</label>
+      <input id="named" type="number" min="0" value="0" />
+
+      <label for="unnamed">بدون اسم</label>
+      <input id="unnamed" type="number" min="0" value="0" />
+
+      <button class="btn" onclick="submitKpi()">حفظ KPI</button>
+      <div id="kpi-msg" style="font-size:13px;margin-top:10px"></div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <a href="/employee">الحضور</a>
+    <a href="/employee/kpi" class="active">KPI</a>
+    <a href="/employee/settings">الإعدادات</a>
+  </nav>
+
+  <script>
+    async function submitKpi() {
+      const msg = document.getElementById('kpi-msg');
+      const res = await fetch('/api/kpi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          shift: document.getElementById('shift').value,
+          customers_count: document.getElementById('customers').value,
+          invoices_count: document.getElementById('invoices').value,
+          named_fofa_count: document.getElementById('named').value,
+          unnamed_count: document.getElementById('unnamed').value
+        })
+      });
+      if (res.ok) {
+        msg.style.color = '#15803d';
+        msg.textContent = 'تم حفظ بيانات KPI بنجاح!';
+      } else {
+        msg.style.color = '#b91c1c';
+        msg.textContent = (await res.json()).error || 'حدث خطأ';
+      }
+    }
+  </script>
+</body>
+</html>

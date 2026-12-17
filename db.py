@@ -112,7 +112,20 @@ def init_db() -> None:
                 check_out_lon REAL,
                 check_out_distance REAL,
                 method TEXT NOT NULL DEFAULT 'WebAuthn',
-                status TEXT NOT NULL DEFAULT 'في الموعد'
+                status TEXT NOT NULL DEFAULT 'في الموعد',
+                shift TEXT NOT NULL DEFAULT 'مور'
+            );
+
+            CREATE TABLE IF NOT EXISTS kpi_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                date_str TEXT NOT NULL,
+                shift TEXT NOT NULL CHECK(shift IN ('مور', 'بتوين', 'نايت')),
+                customers_count INTEGER NOT NULL DEFAULT 0,
+                invoices_count INTEGER NOT NULL DEFAULT 0,
+                named_fofa_count INTEGER NOT NULL DEFAULT 0,
+                unnamed_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS system_settings (
@@ -121,6 +134,11 @@ def init_db() -> None:
             );
             """
         )
+
+        # Migrate existing attendance_records if shift column is missing
+        cols = [r["name"] for r in cur.execute("PRAGMA table_info(attendance_records)").fetchall()]
+        if "shift" not in cols:
+            cur.execute("ALTER TABLE attendance_records ADD COLUMN shift TEXT NOT NULL DEFAULT 'مور'")
 
         now_iso = datetime.now(timezone.utc).isoformat()
 

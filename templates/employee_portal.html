@@ -50,6 +50,14 @@
       <div id="status-msg" class="status"></div>
 
       {% if not today_record or not today_record.check_in_at %}
+        <div style="margin-bottom:10px">
+          <label for="shift-select" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">اختر الشفت:</label>
+          <select id="shift-select" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px">
+            <option value="مور">مور (Morning)</option>
+            <option value="بتوين">بتوين (Between)</option>
+            <option value="نايت">نايت (Night)</option>
+          </select>
+        </div>
         <button class="btn" onclick="submitAttendance('check-in')">تسجيل الحضور بالبصمة</button>
       {% elif not today_record.check_out_at %}
         <button class="btn btn-out" onclick="submitAttendance('check-out')">تسجيل الانصراف بالبصمة</button>
@@ -69,6 +77,7 @@
 
   <nav class="bottom-nav">
     <a href="/employee" class="active">الحضور</a>
+    <a href="/employee/kpi">KPI</a>
     <a href="/employee/settings">الإعدادات</a>
   </nav>
 
@@ -182,10 +191,12 @@
         {% if biometric_enabled %}
           await verifyWebAuthn();
         {% endif %}
+        const shiftEl = document.getElementById('shift-select');
+        const shift = shiftEl ? shiftEl.value : 'مور';
         const res = await fetch('/api/attendance/' + type, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ latitude: loc.lat, longitude: loc.lon })
+          body: JSON.stringify({ latitude: loc.lat, longitude: loc.lon, shift })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'حدث خطأ');

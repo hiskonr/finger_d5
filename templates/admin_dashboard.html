@@ -41,6 +41,7 @@
       </div>
       <nav class="nav">
         <a class="active" onclick="showTab('overview', this)">نظرة عامة</a>
+        <a onclick="showTab('kpi', this)">KPI المبيعات</a>
         <a onclick="showTab('employees', this)">الموظفون</a>
         <a onclick="showTab('branches', this)">مواقع العمل (الفروع)</a>
         <a onclick="showTab('settings', this)">الإعدادات</a>
@@ -72,21 +73,58 @@
         <h3 style="margin-top:0">سجل الحضور اليومي</h3>
         <table>
           <thead>
-            <tr><th>الموظف</th><th>الفرع</th><th>الحضور</th><th>الانصراف</th><th>المسافة</th><th>الطريقة</th><th>الحالة</th></tr>
+            <tr><th>الموظف</th><th>الشفت</th><th>الفرع</th><th>الحضور</th><th>الانصراف</th><th>الإحداثيات</th><th>المسافة</th><th>الحالة</th></tr>
           </thead>
           <tbody>
             {% for r in recent_records %}
             <tr>
               <td>{{ r.employee_name }}</td>
+              <td>{{ r.shift or 'مور' }}</td>
               <td>{{ r.branch_name }}</td>
               <td>{{ r.check_in_at[:19] if r.check_in_at else '-' }}</td>
               <td>{{ r.check_out_at[:19] if r.check_out_at else '-' }}</td>
+              <td>
+                {% if r.check_in_lat and r.check_in_lon %}
+                  <a href="https://maps.google.com/?q={{ r.check_in_lat }},{{ r.check_in_lon }}" target="_blank" dir="ltr" style="color:#1d63ed;text-decoration:none">
+                    {{ "%.5f, %.5f"|format(r.check_in_lat, r.check_in_lon) }}
+                  </a>
+                {% else %}-{% endif %}
+              </td>
               <td>{{ "%.1f م"|format(r.check_in_distance) if r.check_in_distance is not none else '-' }}</td>
-              <td>{{ r.method }}</td>
               <td><span class="badge badge-ok">{{ r.status }}</span></td>
             </tr>
             {% else %}
-            <tr><td colspan="7" style="text-align:center;color:#64748b">لا توجد تسجيلات حضور بعد</td></tr>
+            <tr><td colspan="8" style="text-align:center;color:#64748b">لا توجد تسجيلات حضور بعد</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="kpi" class="section">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <h3 style="margin:0">تقارير KPI اليومية</h3>
+          <a href="/api/kpi/export" class="btn">سحب شيت Excel (KPI)</a>
+        </div>
+        <table>
+          <thead>
+            <tr><th>التاريخ</th><th>الموظف</th><th>الشفت</th><th>وقت الحضور</th><th>عدد العملاء</th><th>الفواتير</th><th>باسم (فوفا)</th><th>بدون اسم</th></tr>
+          </thead>
+          <tbody>
+            {% for k in kpi_records %}
+            <tr>
+              <td>{{ k.date_str }}</td>
+              <td>{{ k.employee_name }}</td>
+              <td><span class="badge badge-ok">{{ k.shift }}</span></td>
+              <td>{{ k.check_in_at[11:16] if k.check_in_at else '-' }}</td>
+              <td>{{ k.customers_count }}</td>
+              <td>{{ k.invoices_count }}</td>
+              <td>{{ k.named_fofa_count }}</td>
+              <td>{{ k.unnamed_count }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" style="text-align:center;color:#64748b">لا توجد بيانات KPI مسجلة بعد</td></tr>
             {% endfor %}
           </tbody>
         </table>

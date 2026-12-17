@@ -227,6 +227,15 @@ def create_app() -> Flask:
                 "SELECT value FROM system_settings WHERE key = 'biometric_enabled'"
             ).fetchone()
             biometric_enabled = bio_setting["value"] == "1" if bio_setting else True
+            kpi_records = conn.execute(
+                """
+                SELECT k.*, u.name AS employee_name, a.check_in_at
+                FROM kpi_records k
+                JOIN users u ON k.user_id = u.id
+                LEFT JOIN attendance_records a ON a.user_id = k.user_id AND a.date_str = k.date_str
+                ORDER BY k.id DESC LIMIT 100
+                """
+            ).fetchall()
         finally:
             conn.close()
 
@@ -239,6 +248,7 @@ def create_app() -> Flask:
             branches=branches,
             employees=employees,
             biometric_enabled=biometric_enabled,
+            kpi_records=kpi_records,
         )
 
     # ── Admin API: Branches, Employees, Settings, Excel ─────────────────
@@ -427,6 +437,63 @@ def create_app() -> Flask:
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
 
+    @app.route("/api/kpi/export", methods=["GET"])
+    @admin_required
+    def api_export_kpi_excel():
+        conn = get_connection()
+        try:
+            rows = conn.execute(
+                """
+                SELECT k.date_str, u.name AS employee_name, k.shift, a.check_in_at,
+                       k.customers_count, k.invoices_count, k.named_fofa_count, k.unnamed_count
+                FROM kpi_records k
+                JOIN users u ON k.user_id = u.id
+                LEFT JOIN attendance_records a ON a.user_id = k.user_id AND a.date_str = k.date_str
+                ORDER BY k.id DESC
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "تقرير KPI"
+        ws.append(
+            [
+                "التاريخ",
+                "الموظف",
+                "الشفت",
+                "وقت الحضور",
+                "عدد العملاء",
+                "عدد الفواتير",
+                "باسم (فوفا)",
+                "بدون اسم",
+            ]
+        )
+        for r in rows:
+            ws.append(
+                [
+                    r["date_str"],
+                    r["employee_name"],
+                    r["shift"],
+                    r["check_in_at"][:19] if r["check_in_at"] else "-",
+                    r["customers_count"],
+                    r["invoices_count"],
+                    r["named_fofa_count"],
+                    r["unnamed_count"],
+                ]
+            )
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return send_file(
+            buf,
+            as_attachment=True,
+            download_name="dawam_kpi_report.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
     # ── Employee Portal & Settings ──────────────────────────────────────
 
     @app.route("/employee")
@@ -476,6 +543,61 @@ def create_app() -> Flask:
         finally:
             conn.close()
         return render_template("employee_settings.html", user=g.user, has_webauthn=has_webauthn)
+
+    @app.route("/employee/kpi")
+    @login_required
+    def employee_kpi_page():
+        conn = get_connection()
+        try:
+            today_str = datetime.now(CAIRO_TZ).strftime("%Y-%m-%d")
+            my_kpis = conn.execute(
+                "SELECT * FROM kpi_records WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+                (g.user["id"],),
+            ).fetchall()
+            today_att = conn.execute(
+                "SELECT shift FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
+                (g.user["id"], today_str),
+            ).fetchone()
+        finally:
+            conn.close()
+        return render_template(
+            "employee_kpi.html",
+            user=g.user,
+            my_kpis=my_kpis,
+            default_shift=today_att["shift"] if today_att else "مور",
+        )
+
+    @app.route("/api/kpi", methods=["POST"])
+    @login_required
+    def api_submit_kpi():
+        data = request.get_json(silent=True) or {}
+        shift = data.get("shift", "مور")
+        if shift not in ("مور", "بتوين", "نايت"):
+            return jsonify({"error": "الشفت غير صالح"}), 400
+        try:
+            customers = int(data.get("customers_count", 0))
+            invoices = int(data.get("invoices_count", 0))
+            named_fofa = int(data.get("named_fofa_count", 0))
+            unnamed = int(data.get("unnamed_count", 0))
+        except (TypeError, ValueError):
+            return jsonify({"error": "الأرقام غير صالحة"}), 400
+
+        now_cairo = datetime.now(CAIRO_TZ)
+        today_str = now_cairo.strftime("%Y-%m-%d")
+        conn = get_connection()
+        try:
+            conn.execute(
+                """
+                INSERT INTO kpi_records
+                (user_id, date_str, shift, customers_count, invoices_count, named_fofa_count, unnamed_count, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (g.user["id"], today_str, shift, customers, invoices, named_fofa, unnamed, now_cairo.isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True}), 201
 
     @app.route("/api/employee/face-consent", methods=["POST"])
     @login_required
@@ -688,6 +810,9 @@ def create_app() -> Flask:
         now_cairo = datetime.now(CAIRO_TZ)
         today_str = now_cairo.strftime("%Y-%m-%d")
         now_iso = now_cairo.isoformat()
+        shift = data.get("shift", "مور")
+        if shift not in ("مور", "بتوين", "نايت"):
+            shift = "مور"
 
         conn = get_connection()
         try:
@@ -701,8 +826,8 @@ def create_app() -> Flask:
             conn.execute(
                 """
                 INSERT INTO attendance_records
-                (user_id, branch_id, date_str, check_in_at, check_in_lat, check_in_lon, check_in_distance, method, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'WebAuthn', 'في الموعد')
+                (user_id, branch_id, date_str, check_in_at, check_in_lat, check_in_lon, check_in_distance, method, status, shift)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'WebAuthn', 'في الموعد', ?)
                 """,
                 (
                     g.user["id"],
@@ -712,6 +837,7 @@ def create_app() -> Flask:
                     loc["lat"],
                     loc["lon"],
                     loc["distance"],
+                    shift,
                 ),
             )
             conn.commit()
