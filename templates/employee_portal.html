@@ -67,15 +67,18 @@
       </div>
       <div id="status-msg" class="status"></div>
 
-      {% if not today_record or not today_record.check_in_at %}
+      {% if not today_record or not today_record.check_out_at %}
         <div style="margin-bottom:10px">
           <label for="shift-select" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">اختر الشفت:</label>
           <select id="shift-select" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px">
-            <option value="مور">مور (Morning)</option>
-            <option value="بتوين">بتوين (Between)</option>
-            <option value="نايت">نايت (Night)</option>
+            <option value="Morning">Morning (مور)</option>
+            <option value="Between">Between (بتوين)</option>
+            <option value="Night">Night (نايت)</option>
           </select>
         </div>
+      {% endif %}
+
+      {% if not today_record or not today_record.check_in_at %}
         <button class="btn" onclick="submitAttendance('check-in')">تسجيل الحضور بالبصمة</button>
       {% elif not today_record.check_out_at %}
         <button class="btn btn-out" onclick="submitAttendance('check-out')">تسجيل الانصراف بالبصمة</button>
@@ -163,10 +166,37 @@
       return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
-    async function verifyWebAuthn() {
-      const optRes = await fetch('/api/webauthn/auth/options', { method: 'POST' });
+    async function registerWebAuthnInline() {
+      const optRes = await fetch('/api/webauthn/register/options', { method: 'POST' });
       const opts = await optRes.json();
-      if (!optRes.ok) throw new Error(opts.error || 'يرجى تسجيل بصمة الجهاز من الإعدادات أولاً');
+      if (!optRes.ok) throw new Error(opts.error || 'فشل بدء تسجيل البصمة');
+      opts.challenge = b64ToBuf(opts.challenge);
+      opts.user.id = b64ToBuf(opts.user.id);
+      const cred = await navigator.credentials.create({ publicKey: opts });
+      const payload = {
+        id: cred.id,
+        rawId: bufToB64(cred.rawId),
+        type: cred.type,
+        response: {
+          attestationObject: bufToB64(cred.response.attestationObject),
+          clientDataJSON: bufToB64(cred.response.clientDataJSON)
+        }
+      };
+      const verRes = await fetch('/api/webauthn/register/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      if (!verRes.ok) throw new Error((await verRes.json()).error || 'فشل تسجيل البصمة');
+    }
+
+    async function verifyWebAuthn() {
+      let optRes = await fetch('/api/webauthn/auth/options', { method: 'POST' });
+      let opts = await optRes.json();
+      if (!optRes.ok) {
+        await registerWebAuthnInline();
+        optRes = await fetch('/api/webauthn/auth/options', { method: 'POST' });
+        opts = await optRes.json();
+        if (!optRes.ok) throw new Error(opts.error || 'فشل التحقق بالبصمة / Face ID');
+      }
       opts.challenge = b64ToBuf(opts.challenge);
       opts.allowCredentials = (opts.allowCredentials || []).map(c => ({ ...c, id: b64ToBuf(c.id) }));
       const cred = await navigator.credentials.get({ publicKey: opts });
