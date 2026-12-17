@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دوام — لوحة الإدارة</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; background: #f4f7fb; color: #0f172a; display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #fff; border-left: 1px solid #e2e8f0; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+    .logo { width: 38px; height: 38px; border-radius: 10px; background: #1d63ed; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+    .nav a { display: block; padding: 11px 14px; border-radius: 10px; color: #475569; text-decoration: none; font-weight: 600; margin-bottom: 6px; cursor: pointer; }
+    .nav a.active, .nav a:hover { background: #eff6ff; color: #1d63ed; }
+    .main { flex: 1; padding: 24px 32px; overflow-y: auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .btn { padding: 10px 16px; border-radius: 10px; border: none; background: #1d63ed; color: #fff; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 14px; }
+    .btn-outline { background: #fff; color: #1d63ed; border: 1px solid #cbd5e1; }
+    .btn-danger { background: #ef4444; color: #fff; padding: 6px 12px; font-size: 12px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); margin-bottom: 20px; }
+    .stat-num { font-size: 28px; font-weight: 700; margin: 8px 0 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: right; padding: 12px 10px; border-bottom: 1px solid #f1f5f9; }
+    th { color: #64748b; font-weight: 600; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-ok { background: #dcfce7; color: #15803d; }
+    .badge-late { background: #fef3c7; color: #b45309; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .form-row input, .form-row select { padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <div class="logo">د</div>
+        <div><strong>دوام</strong><div style="font-size:12px;color:#64748b">إدارة الحضور</div></div>
+      </div>
+      <nav class="nav">
+        <a class="active" onclick="showTab('overview', this)">نظرة عامة</a>
+        <a onclick="showTab('employees', this)">الموظفون</a>
+        <a onclick="showTab('branches', this)">مواقع العمل (الفروع)</a>
+        <a onclick="showTab('settings', this)">الإعدادات</a>
+      </nav>
+    </div>
+    <div>
+      <a href="/logout" class="btn btn-outline" style="display:block;text-align:center">تسجيل الخروج</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 style="margin:0;font-size:24px">متابعة الحضور</h1>
+        <div style="color:#64748b;font-size:14px">تابع حضور الفريق ومواقع تسجيله من مكان واحد.</div>
+      </div>
+      <a href="/api/reports/export" class="btn">تصدير التقرير (Excel)</a>
+    </div>
+
+    <div id="overview" class="section active">
+      <div class="stats">
+        <div class="card"><div style="color:#64748b">إجمالي الموظفين</div><div class="stat-num">{{ total_employees }}</div></div>
+        <div class="card"><div style="color:#64748b">الحاضرون اليوم</div><div class="stat-num">{{ present_today }}</div></div>
+        <div class="card"><div style="color:#64748b">المتأخرون</div><div class="stat-num">{{ late_today }}</div></div>
+        <div class="card"><div style="color:#64748b">الفروع النشطة</div><div class="stat-num">{{ branches|length }}</div></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">سجل الحضور اليومي</h3>
+        <table>
+          <thead>
+            <tr><th>الموظف</th><th>الفرع</th><th>الحضور</th><th>الانصراف</th><th>المسافة</th><th>الطريقة</th><th>الحالة</th></tr>
+          </thead>
+          <tbody>
+            {% for r in recent_records %}
+            <tr>
+              <td>{{ r.employee_name }}</td>
+              <td>{{ r.branch_name }}</td>
+              <td>{{ r.check_in_at[:19] if r.check_in_at else '-' }}</td>
+              <td>{{ r.check_out_at[:19] if r.check_out_at else '-' }}</td>
+              <td>{{ "%.1f م"|format(r.check_in_distance) if r.check_in_distance is not none else '-' }}</td>
+              <td>{{ r.method }}</td>
+              <td><span class="badge badge-ok">{{ r.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align:center;color:#64748b">لا توجد تسجيلات حضور بعد</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="employees" class="section">
+      <div class="card">
+        <h3 style="margin-top:0">إدارة الموظفين</h3>
+        <div class="form-row">
+          <input id="emp-name" placeholder="اسم الموظف" />
+          <input id="emp-email" placeholder="البريد الإلكتروني" />
+          <input id="emp-pw" type="password" placeholder="كلمة المرور" />
+          <select id="emp-branch">
+            {% for b in branches %}
+            <option value="{{ b.id }}">{{ b.name }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn" onclick="addEmployee()">إضافة موظف</button>
+        </div>
+        <table>
+          <thead><tr><th>الاسم</th><th>البريد الإلكتروني</th><th>الفرع</th><th>موافقة الوجه</th><th>إجراء</th></tr></thead>
+          <tbody>
+            {% for e in employees %}
+            <tr>
+              <td>{{ e.name }}</td>
+              <td>{{ e.email }}</td>
+              <td>{{ e.branch_name or '-' }}</td>
+              <td>{{ 'نعم' if e.face_consent else 'لا' }}</td>
+              <td><button class="btn btn-danger" onclick="deleteEmployee({{ e.id }})">حذف</button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="branches" class="section">
+      <div class="card">
+        <h3 style="margin-top:0">مواقع العمل (الفروع)</h3>
+        <div class="form-row">
+          <input id="br-name" placeholder="اسم الفرع" />
+          <input id="br-lat" type="number" step="any" placeholder="خط العرض (Latitude)" />
+          <input id="br-lon" type="number" step="any" placeholder="خط الطول (Longitude)" />
+          <input id="br-rad" type="number" value="100" placeholder="النطاق (متر)" />
+          <button class="btn" onclick="addBranch()">إضافة فرع</button>
+        </div>
+        <table>
+          <thead><tr><th>الفرع</th><th>خط العرض</th><th>خط الطول</th><th>النطاق المسموح</th><th>إجراء</th></tr></thead>
+          <tbody>
+            {% for b in branches %}
+            <tr>
+              <td><strong>{{ b.name }}</strong></td>
+              <td>{{ b.latitude }}</td>
+              <td>{{ b.longitude }}</td>
+              <td>{{ b.radius_meters|int }} متر</td>
+              <td><button class="btn btn-danger" onclick="deleteBranch({{ b.id }})">حذف</button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="settings" class="section">
+      <div class="card">
+        <h3 style="margin-top:0">إعدادات التحقق البيومتري</h3>
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+          <input id="bio-toggle" type="checkbox" {% if biometric_enabled %}checked{% endif %} onchange="toggleBiometric(this.checked)" />
+          <span>تفعيل التحقق ببصمة الجهاز (WebAuthn) لتسجيل الحضور والانصراف</span>
+        </label>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function showTab(id, el) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.nav a').forEach(a => a.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      el.classList.add('active');
+    }
+    async function addBranch() {
+      const res = await fetch('/api/branches', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          name: document.getElementById('br-name').value,
+          latitude: document.getElementById('br-lat').value,
+          longitude: document.getElementById('br-lon').value,
+          radius_meters: document.getElementById('br-rad').value
+        })
+      });
+      if (res.ok) location.reload(); else alert((await res.json()).error);
+    }
+    async function deleteBranch(id) {
+      const res = await fetch('/api/branches/' + id, { method: 'DELETE' });
+      if (res.ok) location.reload();
+    }
+    async function addEmployee() {
+      const res = await fetch('/api/employees', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          name: document.getElementById('emp-name').value,
+          email: document.getElementById('emp-email').value,
+          password: document.getElementById('emp-pw').value,
+          branch_id: document.getElementById('emp-branch').value
+        })
+      });
+      if (res.ok) location.reload(); else alert((await res.json()).error);
+    }
+    async function deleteEmployee(id) {
+      const res = await fetch('/api/employees/' + id, { method: 'DELETE' });
+      if (res.ok) location.reload();
+    }
+    async function toggleBiometric(enabled) {
+      await fetch('/api/settings/biometric', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ enabled })
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دوام — بوابة الموظف</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; background: #f4f7fb; color: #0f172a; padding-bottom: 80px; }
+    .container { max-width: 440px; margin: 0 auto; padding: 20px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .pill { background: #e0edff; color: #1d63ed; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; }
+    .card { background: #fff; border-radius: 18px; padding: 22px; box-shadow: 0 4px 20px rgba(15,23,42,0.05); margin-bottom: 16px; }
+    .clock { font-size: 40px; font-weight: 700; text-align: center; margin: 12px 0; }
+    .fp-box { background: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 14px; padding: 28px; text-align: center; margin: 14px 0; font-size: 36px; }
+    .btn { width: 100%; padding: 14px; border: none; border-radius: 12px; background: #1d63ed; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+    .btn-out { background: #0f172a; }
+    .status { padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-top: 10px; display: none; }
+    .status.ok { background: #dcfce7; color: #15803d; display: block; }
+    .status.err { background: #fee2e2; color: #b91c1c; display: block; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-around; padding: 12px; }
+    .bottom-nav a { text-decoration: none; color: #64748b; font-weight: 600; font-size: 14px; }
+    .bottom-nav a.active { color: #1d63ed; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <strong>دوام</strong>
+      <div>
+        <span class="pill">بوابة الموظف</span>
+        <a href="/logout" class="pill" style="background:#fee2e2;color:#b91c1c">خروج</a>
+      </div>
+    </div>
+
+    <h2 style="margin:0 0 4px">مرحباً، {{ user.name }}</h2>
+    <p style="margin:0 0 18px;color:#64748b;font-size:14px">سجّل حضورك ببصمة جهازك قبل بدء الدوام.</p>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>حضور اليوم</strong>
+        <span class="pill" style="background:#fef3c7;color:#b45309">
+          {% if today_record and today_record.check_out_at %}تم الانصراف
+          {% elif today_record and today_record.check_in_at %}تم الحضور
+          {% else %}لم يُسجّل بعد{% endif %}
+        </span>
+      </div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="fp-box">👆</div>
+      <div id="status-msg" class="status"></div>
+
+      {% if not today_record or not today_record.check_in_at %}
+        <button class="btn" onclick="submitAttendance('check-in')">تسجيل الحضور بالبصمة</button>
+      {% elif not today_record.check_out_at %}
+        <button class="btn btn-out" onclick="submitAttendance('check-out')">تسجيل الانصراف بالبصمة</button>
+      {% else %}
+        <p style="text-align:center;color:#15803d;font-weight:600">اكتمل تسجيل الحضور والانصراف لليوم</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>الفرع: {{ user.branch_name or 'غير معين' }}</strong>
+        <span id="range-badge" class="pill" style="background:#f1f5f9;color:#64748b">جاري الفحص...</span>
+      </div>
+      <div style="color:#64748b;font-size:13px;margin-top:6px" id="gps-info">جاري تحديد الموقع...</div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <a href="/employee" class="active">الحضور</a>
+    <a href="/employee/settings">الإعدادات</a>
+  </nav>
+
+  <script>
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    }
+    setInterval(updateClock, 1000); updateClock();
+
+    function getLocation() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject('المتصفح لا يدعم تحديد الموقع');
+        navigator.geolocation.getCurrentPosition(
+          pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy }),
+          err => reject('يرجى السماح بالوصول إلى الموقع الجغرافي'),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+    }
+
+    const BRANCH_LAT = {{ user.branch_lat or 0 }};
+    const BRANCH_LON = {{ user.branch_lon or 0 }};
+    const BRANCH_RADIUS = {{ user.branch_radius or 100 }};
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dPhi = toRad(lat2 - lat1);
+      const dLam = toRad(lon2 - lon1);
+      const a = Math.sin(dPhi/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLam/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    getLocation().then(loc => {
+      const dist = haversineMeters(loc.lat, loc.lon, BRANCH_LAT, BRANCH_LON);
+      const distText = dist >= 1000
+        ? `${(dist / 1000).toFixed(2)} كم (${Math.round(dist).toLocaleString('en-US')} متر)`
+        : `${Math.round(dist)} متراً`;
+      document.getElementById('gps-info').innerHTML = `
+        <div><strong>المسافة الفعلية:</strong> ${distText} (المسموح: ${BRANCH_RADIUS} م)</div>
+        <div><strong>موقعك الحالي:</strong> <span dir="ltr">${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}</span></div>
+        <div><strong>موقع الفرع:</strong> <span dir="ltr">${BRANCH_LAT.toFixed(6)}, ${BRANCH_LON.toFixed(6)}</span></div>
+        <div><strong>دقة GPS:</strong> ${Math.round(loc.acc)} متراً</div>
+      `;
+      const badge = document.getElementById('range-badge');
+      if (dist <= BRANCH_RADIUS) {
+        badge.textContent = 'داخل النطاق';
+        badge.style.background = '#dcfce7';
+        badge.style.color = '#15803d';
+      } else {
+        badge.textContent = 'خارج النطاق';
+        badge.style.background = '#fee2e2';
+        badge.style.color = '#b91c1c';
+      }
+    }).catch(e => {
+      document.getElementById('gps-info').textContent = e;
+    });
+
+    function b64ToBuf(b64) {
+      const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(bin, c => c.charCodeAt(0)).buffer;
+    }
+    function bufToB64(buf) {
+      return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    async function verifyWebAuthn() {
+      const optRes = await fetch('/api/webauthn/auth/options', { method: 'POST' });
+      const opts = await optRes.json();
+      if (!optRes.ok) throw new Error(opts.error || 'يرجى تسجيل بصمة الجهاز من الإعدادات أولاً');
+      opts.challenge = b64ToBuf(opts.challenge);
+      opts.allowCredentials = (opts.allowCredentials || []).map(c => ({ ...c, id: b64ToBuf(c.id) }));
+      const cred = await navigator.credentials.get({ publicKey: opts });
+      const payload = {
+        id: cred.id,
+        rawId: bufToB64(cred.rawId),
+        type: cred.type,
+        response: {
+          authenticatorData: bufToB64(cred.response.authenticatorData),
+          clientDataJSON: bufToB64(cred.response.clientDataJSON),
+          signature: bufToB64(cred.response.signature),
+          userHandle: cred.response.userHandle ? bufToB64(cred.response.userHandle) : null
+        }
+      };
+      const verRes = await fetch('/api/webauthn/auth/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      const verData = await verRes.json();
+      if (!verRes.ok) throw new Error(verData.error || 'فشل التحقق بالبصمة');
+    }
+
+    async function requireCameraPermission() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('المتصفح لا يدعم الوصول إلى الكاميرا');
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        stream.getTracks().forEach(t => t.stop());
+      } catch (err) {
+        throw new Error('السماح بالكاميرا إجباري لتسجيل الحضور والانصراف. يرجى تفعيل إذن الكاميرا من إعدادات الهاتف/المتصفح.');
+      }
+    }
+
+    async function submitAttendance(type) {
+      const msg = document.getElementById('status-msg');
+      msg.className = 'status';
+      try {
+        await requireCameraPermission();
+        const loc = await getLocation();
+        {% if biometric_enabled %}
+          await verifyWebAuthn();
+        {% endif %}
+        const res = await fetch('/api/attendance/' + type, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ latitude: loc.lat, longitude: loc.lon })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'حدث خطأ');
+        msg.className = 'status ok';
+        msg.textContent = type === 'check-in' ? 'تم تسجيل الحضور بنجاح' : 'تم تسجيل الانصراف بنجاح';
+        setTimeout(() => location.reload(), 1200);
+      } catch (e) {
+        msg.className = 'status err';
+        msg.textContent = e.message || e;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دوام — تسجيل الدخول</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; background: #f4f7fb; color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .card { background: #fff; padding: 32px; border-radius: 16px; box-shadow: 0 8px 30px rgba(15,23,42,0.06); width: 100%; max-width: 400px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+    .logo { width: 40px; height: 40px; border-radius: 10px; background: #1d63ed; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 20px; }
+    h1 { margin: 0; font-size: 22px; }
+    .sub { color: #64748b; font-size: 13px; margin-top: 2px; }
+    label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; margin-top: 14px; }
+    input { width: 100%; padding: 11px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; }
+    button { width: 100%; margin-top: 22px; padding: 12px; background: #1d63ed; color: #fff; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1552cc; }
+    .error { background: #fee2e2; color: #b91c1c; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="logo">د</div>
+      <div>
+        <h1>دوام</h1>
+        <div class="sub">نظام إدارة الحضور والانصراف — فرع D5</div>
+      </div>
+    </div>
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
+    <form method="POST" action="/login">
+      <label for="email">البريد الإلكتروني أو اسم المستخدم</label>
+      <input id="email" name="email" type="text" required autocomplete="username" />
+      <label for="password">كلمة المرور</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password" />
+      <button type="submit">تسجيل الدخول</button>
+    </form>
+  </div>
+</body>
+</html>

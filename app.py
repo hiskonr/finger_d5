@@ -1,0 +1,779 @@
+import base64
+import io
+import json
+import os
+from datetime import datetime, timezone, timedelta
+from functools import wraps
+
+from dotenv import load_dotenv
+from flask import (
+    Flask,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
+from openpyxl import Workbook
+from webauthn import (
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import (
+    AuthenticatorSelectionCriteria,
+    PublicKeyCredentialDescriptor,
+    UserVerificationRequirement,
+)
+
+from db import (
+    get_connection,
+    hash_password,
+    haversine_distance_meters,
+    init_db,
+    verify_password,
+)
+
+load_dotenv()
+
+CAIRO_TZ = timezone(timedelta(hours=2))
+
+
+def create_app() -> Flask:
+    app = Flask(__name__)
+    app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
+    app.config["RP_ID"] = os.environ.get("RP_ID", "localhost")
+    app.config["RP_NAME"] = os.environ.get("RP_NAME", "Dawam Attendance")
+    app.config["ORIGIN"] = os.environ.get("ORIGIN", "http://localhost:5000")
+
+    init_db()
+
+    @app.before_request
+    def load_logged_in_user():
+        user_id = session.get("user_id")
+        if user_id is None:
+            g.user = None
+            return
+        conn = get_connection()
+        try:
+            g.user = conn.execute(
+                """
+                SELECT u.id, u.name, u.email, u.role, u.branch_id,
+                       u.must_change_password, u.face_consent,
+                       b.name AS branch_name, b.latitude AS branch_lat,
+                       b.longitude AS branch_lon, b.radius_meters AS branch_radius
+                FROM users u
+                LEFT JOIN branches b ON u.branch_id = b.id
+                WHERE u.id = ?
+                """,
+                (user_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+    def login_required(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            if g.user is None:
+                if request.path.startswith("/api/"):
+                    return jsonify({"error": "Authentication required"}), 401
+                return redirect(url_for("login_page"))
+            if (
+                g.user["must_change_password"]
+                and request.endpoint not in ("change_password_page", "api_change_password", "logout")
+            ):
+                if request.path.startswith("/api/"):
+                    return jsonify({"error": "Password change required"}), 403
+                return redirect(url_for("change_password_page"))
+            return f(*args, **kwargs)
+
+        return decorated
+
+    def admin_required(f):
+        @wraps(f)
+        @login_required
+        def decorated(*args, **kwargs):
+            if g.user["role"] != "ADMIN":
+                if request.path.startswith("/api/"):
+                    return jsonify({"error": "Administrator privileges required"}), 403
+                return redirect(url_for("employee_portal"))
+            return f(*args, **kwargs)
+
+        return decorated
+
+    # ── Auth Pages & API ────────────────────────────────────────────────
+
+    @app.route("/")
+    def index():
+        if g.user is None:
+            return redirect(url_for("login_page"))
+        if g.user["must_change_password"]:
+            return redirect(url_for("change_password_page"))
+        if g.user["role"] == "ADMIN":
+            return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("employee_portal"))
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login_page():
+        if request.method == "GET":
+            return render_template("login.html")
+
+        data = request.get_json(silent=True) or request.form
+        identifier = (data.get("email") or "").strip().lower()
+        password = data.get("password") or ""
+
+        conn = get_connection()
+        try:
+            user = conn.execute(
+                "SELECT * FROM users WHERE LOWER(email) = ? OR LOWER(name) = ?",
+                (identifier, identifier),
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if user is None or not verify_password(user["password_hash"], password):
+            if request.is_json:
+                return jsonify({"error": "بيانات الدخول غير صحيحة"}), 401
+            return render_template("login.html", error="بيانات الدخول غير صحيحة"), 401
+
+        session.clear()
+        session["user_id"] = user["id"]
+
+        if request.is_json:
+            return jsonify(
+                {
+                    "ok": True,
+                    "role": user["role"],
+                    "must_change_password": bool(user["must_change_password"]),
+                }
+            )
+        if user["must_change_password"]:
+            return redirect(url_for("change_password_page"))
+        return redirect(url_for("admin_dashboard" if user["role"] == "ADMIN" else "employee_portal"))
+
+    @app.route("/logout", methods=["GET", "POST"])
+    def logout():
+        session.clear()
+        return redirect(url_for("login_page"))
+
+    @app.route("/change-password", methods=["GET"])
+    @login_required
+    def change_password_page():
+        return render_template("change_password.html", forced=bool(g.user["must_change_password"]))
+
+    @app.route("/api/change-password", methods=["POST"])
+    @login_required
+    def api_change_password():
+        data = request.get_json(silent=True) or {}
+        new_password = data.get("new_password") or ""
+        if len(new_password) < 8:
+            return jsonify({"error": "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل"}), 400
+
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+                (hash_password(new_password), g.user["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True})
+
+    # ── Admin Pages ─────────────────────────────────────────────────────
+
+    @app.route("/admin")
+    @admin_required
+    def admin_dashboard():
+        conn = get_connection()
+        try:
+            today_str = datetime.now(CAIRO_TZ).strftime("%Y-%m-%d")
+            total_employees = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE role = 'EMPLOYEE'"
+            ).fetchone()[0]
+            present_today = conn.execute(
+                "SELECT COUNT(DISTINCT user_id) FROM attendance_records WHERE date_str = ? AND check_in_at IS NOT NULL",
+                (today_str,),
+            ).fetchone()[0]
+            late_today = conn.execute(
+                "SELECT COUNT(*) FROM attendance_records WHERE date_str = ? AND status = 'متأخر'",
+                (today_str,),
+            ).fetchone()[0]
+            recent_records = conn.execute(
+                """
+                SELECT a.*, u.name AS employee_name, b.name AS branch_name
+                FROM attendance_records a
+                JOIN users u ON a.user_id = u.id
+                JOIN branches b ON a.branch_id = b.id
+                ORDER BY a.id DESC LIMIT 10
+                """
+            ).fetchall()
+            branches = conn.execute("SELECT * FROM branches ORDER BY id").fetchall()
+            employees = conn.execute(
+                """
+                SELECT u.id, u.name, u.email, u.role, u.branch_id, u.face_consent, b.name AS branch_name
+                FROM users u
+                LEFT JOIN branches b ON u.branch_id = b.id
+                WHERE u.role = 'EMPLOYEE'
+                ORDER BY u.id
+                """
+            ).fetchall()
+            bio_setting = conn.execute(
+                "SELECT value FROM system_settings WHERE key = 'biometric_enabled'"
+            ).fetchone()
+            biometric_enabled = bio_setting["value"] == "1" if bio_setting else True
+        finally:
+            conn.close()
+
+        return render_template(
+            "admin_dashboard.html",
+            total_employees=total_employees,
+            present_today=present_today,
+            late_today=late_today,
+            recent_records=recent_records,
+            branches=branches,
+            employees=employees,
+            biometric_enabled=biometric_enabled,
+        )
+
+    # ── Admin API: Branches, Employees, Settings, Excel ─────────────────
+
+    @app.route("/api/branches", methods=["GET"])
+    @admin_required
+    def api_list_branches():
+        conn = get_connection()
+        try:
+            rows = conn.execute("SELECT * FROM branches ORDER BY id").fetchall()
+            return jsonify([dict(r) for r in rows])
+        finally:
+            conn.close()
+
+    @app.route("/api/branches", methods=["POST"])
+    @admin_required
+    def api_create_branch():
+        data = request.get_json(silent=True) or {}
+        name = (data.get("name") or "").strip()
+        try:
+            lat = float(data["latitude"])
+            lon = float(data["longitude"])
+            radius = float(data.get("radius_meters", 100.0))
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"error": "بيانات الموقع غير صالحة"}), 400
+
+        if not name:
+            return jsonify({"error": "اسم الفرع مطلوب"}), 400
+
+        conn = get_connection()
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO branches (name, latitude, longitude, radius_meters, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (name, lat, lon, radius, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+            return jsonify({"ok": True, "id": cur.lastrowid}), 201
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 400
+        finally:
+            conn.close()
+
+    @app.route("/api/branches/<int:branch_id>", methods=["DELETE"])
+    @admin_required
+    def api_delete_branch(branch_id: int):
+        conn = get_connection()
+        try:
+            conn.execute("DELETE FROM branches WHERE id = ?", (branch_id,))
+            conn.commit()
+            return jsonify({"ok": True})
+        finally:
+            conn.close()
+
+    @app.route("/api/employees", methods=["GET"])
+    @admin_required
+    def api_list_employees():
+        conn = get_connection()
+        try:
+            rows = conn.execute(
+                """
+                SELECT u.id, u.name, u.email, u.role, u.branch_id, u.face_consent, b.name AS branch_name
+                FROM users u
+                LEFT JOIN branches b ON u.branch_id = b.id
+                WHERE u.role = 'EMPLOYEE'
+                ORDER BY u.id
+                """
+            ).fetchall()
+            return jsonify([dict(r) for r in rows])
+        finally:
+            conn.close()
+
+    @app.route("/api/employees", methods=["POST"])
+    @admin_required
+    def api_create_employee():
+        data = request.get_json(silent=True) or {}
+        name = (data.get("name") or "").strip()
+        email = (data.get("email") or "").strip().lower()
+        password = data.get("password") or "employee1234"
+        branch_id = data.get("branch_id")
+        if not name or not email:
+            return jsonify({"error": "الاسم والبريد الإلكتروني مطلوبان"}), 400
+
+        conn = get_connection()
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, email, password_hash, role, branch_id, must_change_password, created_at)
+                VALUES (?, ?, ?, 'EMPLOYEE', ?, 0, ?)
+                """,
+                (name, email, hash_password(password), branch_id, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+            return jsonify({"ok": True, "id": cur.lastrowid}), 201
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 400
+        finally:
+            conn.close()
+
+    @app.route("/api/employees/<int:emp_id>", methods=["DELETE"])
+    @admin_required
+    def api_delete_employee(emp_id: int):
+        conn = get_connection()
+        try:
+            conn.execute("DELETE FROM users WHERE id = ? AND role = 'EMPLOYEE'", (emp_id,))
+            conn.commit()
+            return jsonify({"ok": True})
+        finally:
+            conn.close()
+
+    @app.route("/api/settings/biometric", methods=["POST"])
+    @admin_required
+    def api_toggle_biometric():
+        data = request.get_json(silent=True) or {}
+        enabled = bool(data.get("enabled", True))
+        conn = get_connection()
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('biometric_enabled', ?)",
+                ("1" if enabled else "0",),
+            )
+            conn.commit()
+            return jsonify({"ok": True, "biometric_enabled": enabled})
+        finally:
+            conn.close()
+
+    @app.route("/api/reports/export", methods=["GET"])
+    @admin_required
+    def api_export_excel():
+        conn = get_connection()
+        try:
+            rows = conn.execute(
+                """
+                SELECT a.date_str, u.name AS employee_name, b.name AS branch_name,
+                       a.check_in_at, a.check_out_at, a.check_in_distance,
+                       a.check_out_distance, a.method, a.status
+                FROM attendance_records a
+                JOIN users u ON a.user_id = u.id
+                JOIN branches b ON a.branch_id = b.id
+                ORDER BY a.id DESC
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "سجل الحضور"
+        ws.append(
+            [
+                "التاريخ",
+                "الموظف",
+                "الفرع",
+                "وقت الحضور",
+                "وقت الانصراف",
+                "مسافة الحضور (متر)",
+                "مسافة الانصراف (متر)",
+                "الطريقة",
+                "الحالة",
+            ]
+        )
+        for r in rows:
+            ws.append(
+                [
+                    r["date_str"],
+                    r["employee_name"],
+                    r["branch_name"],
+                    r["check_in_at"] or "",
+                    r["check_out_at"] or "",
+                    round(r["check_in_distance"], 2) if r["check_in_distance"] is not None else "",
+                    round(r["check_out_distance"], 2) if r["check_out_distance"] is not None else "",
+                    r["method"],
+                    r["status"],
+                ]
+            )
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return send_file(
+            buf,
+            as_attachment=True,
+            download_name="dawam_attendance_report.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    # ── Employee Portal & Settings ──────────────────────────────────────
+
+    @app.route("/employee")
+    @login_required
+    def employee_portal():
+        conn = get_connection()
+        try:
+            today_str = datetime.now(CAIRO_TZ).strftime("%Y-%m-%d")
+            today_record = conn.execute(
+                "SELECT * FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
+                (g.user["id"], today_str),
+            ).fetchone()
+            has_webauthn = (
+                conn.execute(
+                    "SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = ?",
+                    (g.user["id"],),
+                ).fetchone()[0]
+                > 0
+            )
+            bio_setting = conn.execute(
+                "SELECT value FROM system_settings WHERE key = 'biometric_enabled'"
+            ).fetchone()
+            biometric_enabled = bio_setting["value"] == "1" if bio_setting else True
+        finally:
+            conn.close()
+
+        return render_template(
+            "employee_portal.html",
+            user=g.user,
+            today_record=today_record,
+            has_webauthn=has_webauthn,
+            biometric_enabled=biometric_enabled,
+        )
+
+    @app.route("/employee/settings")
+    @login_required
+    def employee_settings():
+        conn = get_connection()
+        try:
+            has_webauthn = (
+                conn.execute(
+                    "SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = ?",
+                    (g.user["id"],),
+                ).fetchone()[0]
+                > 0
+            )
+        finally:
+            conn.close()
+        return render_template("employee_settings.html", user=g.user, has_webauthn=has_webauthn)
+
+    @app.route("/api/employee/face-consent", methods=["POST"])
+    @login_required
+    def api_face_consent():
+        data = request.get_json(silent=True) or {}
+        consent = bool(data.get("consent", False))
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE users SET face_consent = ?, face_consent_at = ? WHERE id = ?",
+                (1 if consent else 0, datetime.now(timezone.utc).isoformat() if consent else None, g.user["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True, "face_consent": consent})
+
+    # ── WebAuthn Registration & Authentication ──────────────────────────
+
+    @app.route("/api/webauthn/register/options", methods=["POST"])
+    @login_required
+    def api_webauthn_register_options():
+        options = generate_registration_options(
+            rp_id=app.config["RP_ID"],
+            rp_name=app.config["RP_NAME"],
+            user_id=str(g.user["id"]).encode("utf-8"),
+            user_name=g.user["email"],
+            user_display_name=g.user["name"],
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                user_verification=UserVerificationRequirement.PREFERRED
+            ),
+        )
+        session["webauthn_reg_challenge"] = base64.urlsafe_b64encode(options.challenge).decode("ascii")
+        return app.response_class(
+            response=options_to_json(options),
+            status=200,
+            mimetype="application/json",
+        )
+
+    @app.route("/api/webauthn/register/verify", methods=["POST"])
+    @login_required
+    def api_webauthn_register_verify():
+        challenge_b64 = session.pop("webauthn_reg_challenge", None)
+        if not challenge_b64:
+            return jsonify({"error": "No registration challenge in session"}), 400
+        challenge = base64.urlsafe_b64decode(challenge_b64)
+        body = request.get_json(silent=True)
+        if not body:
+            return jsonify({"error": "Invalid JSON"}), 400
+
+        try:
+            verification = verify_registration_response(
+                credential=body,
+                expected_challenge=challenge,
+                expected_origin=app.config["ORIGIN"],
+                expected_rp_id=app.config["RP_ID"],
+            )
+        except Exception as exc:
+            return jsonify({"error": f"WebAuthn registration failed: {exc}"}), 400
+
+        cred_id_b64 = base64.urlsafe_b64encode(verification.credential_id).decode("ascii")
+        pub_key_b64 = base64.urlsafe_b64encode(verification.credential_public_key).decode("ascii")
+
+        conn = get_connection()
+        try:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO webauthn_credentials (user_id, credential_id, public_key, sign_count, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    g.user["id"],
+                    cred_id_b64,
+                    pub_key_b64,
+                    verification.sign_count,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True})
+
+    @app.route("/api/webauthn/auth/options", methods=["POST"])
+    @login_required
+    def api_webauthn_auth_options():
+        conn = get_connection()
+        try:
+            creds = conn.execute(
+                "SELECT credential_id FROM webauthn_credentials WHERE user_id = ?",
+                (g.user["id"],),
+            ).fetchall()
+        finally:
+            conn.close()
+
+        if not creds:
+            return jsonify({"error": "لم يتم تسجيل بصمة الجهاز بعد"}), 400
+
+        allow_credentials = [
+            PublicKeyCredentialDescriptor(id=base64.urlsafe_b64decode(c["credential_id"]))
+            for c in creds
+        ]
+        options = generate_authentication_options(
+            rp_id=app.config["RP_ID"],
+            allow_credentials=allow_credentials,
+            user_verification=UserVerificationRequirement.PREFERRED,
+        )
+        session["webauthn_auth_challenge"] = base64.urlsafe_b64encode(options.challenge).decode("ascii")
+        return app.response_class(
+            response=options_to_json(options),
+            status=200,
+            mimetype="application/json",
+        )
+
+    @app.route("/api/webauthn/auth/verify", methods=["POST"])
+    @login_required
+    def api_webauthn_auth_verify():
+        challenge_b64 = session.pop("webauthn_auth_challenge", None)
+        if not challenge_b64:
+            return jsonify({"error": "No authentication challenge in session"}), 400
+        challenge = base64.urlsafe_b64decode(challenge_b64)
+        body = request.get_json(silent=True)
+        if not body:
+            return jsonify({"error": "Invalid JSON"}), 400
+
+        cred_id = body.get("id", "")
+        conn = get_connection()
+        try:
+            cred = conn.execute(
+                "SELECT * FROM webauthn_credentials WHERE user_id = ? AND credential_id = ?",
+                (g.user["id"], cred_id),
+            ).fetchone()
+            if not cred:
+                return jsonify({"error": "بيانات البصمة غير مسجلة"}), 400
+
+            verification = verify_authentication_response(
+                credential=body,
+                expected_challenge=challenge,
+                expected_origin=app.config["ORIGIN"],
+                expected_rp_id=app.config["RP_ID"],
+                credential_public_key=base64.urlsafe_b64decode(cred["public_key"]),
+                credential_current_sign_count=cred["sign_count"],
+            )
+            conn.execute(
+                "UPDATE webauthn_credentials SET sign_count = ? WHERE id = ?",
+                (verification.new_sign_count, cred["id"]),
+            )
+            conn.commit()
+            session["webauthn_verified_at"] = datetime.now(timezone.utc).isoformat()
+            return jsonify({"ok": True})
+        except Exception as exc:
+            return jsonify({"error": f"فشل التحقق من البصمة: {exc}"}), 400
+        finally:
+            conn.close()
+
+    # ── Attendance & Departure (Server-Side GPS + WebAuthn) ─────────────
+
+    def _validate_attendance_request(data):
+        if g.user["branch_id"] is None:
+            return None, (jsonify({"error": "الموظف غير معين على أي فرع"}), 400)
+
+        try:
+            lat = float(data["latitude"])
+            lon = float(data["longitude"])
+        except (KeyError, TypeError, ValueError):
+            return None, (jsonify({"error": "إحداثيات الموقع الجغرافي مطلوبة"}), 400)
+
+        conn = get_connection()
+        try:
+            bio_setting = conn.execute(
+                "SELECT value FROM system_settings WHERE key = 'biometric_enabled'"
+            ).fetchone()
+            biometric_enabled = bio_setting["value"] == "1" if bio_setting else True
+        finally:
+            conn.close()
+
+        if biometric_enabled:
+            verified_at = session.get("webauthn_verified_at")
+            if not verified_at:
+                return None, (jsonify({"error": "يجب التحقق ببصمة الجهاز (WebAuthn) أولاً"}), 403)
+            verified_dt = datetime.fromisoformat(verified_at)
+            if (datetime.now(timezone.utc) - verified_dt).total_seconds() > 120:
+                return None, (jsonify({"error": "انتهت صلاحية التحقق بالبصمة، أعد المحاولة"}), 403)
+
+        distance = haversine_distance_meters(
+            lat, lon, g.user["branch_lat"], g.user["branch_lon"]
+        )
+        if distance > g.user["branch_radius"]:
+            return None, (
+                jsonify(
+                    {
+                        "error": f"أنت خارج نطاق فرع {g.user['branch_name']} ({distance:.1f} متر، المسموح {g.user['branch_radius']:.0f} متر)",
+                        "distance_meters": round(distance, 2),
+                        "allowed_radius": g.user["branch_radius"],
+                    }
+                ),
+                400,
+            )
+
+        return {"lat": lat, "lon": lon, "distance": distance}, None
+
+    @app.route("/api/attendance/check-in", methods=["POST"])
+    @login_required
+    def api_check_in():
+        data = request.get_json(silent=True) or {}
+        loc, err = _validate_attendance_request(data)
+        if err:
+            return err
+
+        now_cairo = datetime.now(CAIRO_TZ)
+        today_str = now_cairo.strftime("%Y-%m-%d")
+        now_iso = now_cairo.isoformat()
+
+        conn = get_connection()
+        try:
+            existing = conn.execute(
+                "SELECT id FROM attendance_records WHERE user_id = ? AND date_str = ? AND check_in_at IS NOT NULL",
+                (g.user["id"], today_str),
+            ).fetchone()
+            if existing:
+                return jsonify({"error": "تم تسجيل الحضور مسبقاً اليوم"}), 400
+
+            conn.execute(
+                """
+                INSERT INTO attendance_records
+                (user_id, branch_id, date_str, check_in_at, check_in_lat, check_in_lon, check_in_distance, method, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'WebAuthn', 'في الموعد')
+                """,
+                (
+                    g.user["id"],
+                    g.user["branch_id"],
+                    today_str,
+                    now_iso,
+                    loc["lat"],
+                    loc["lon"],
+                    loc["distance"],
+                ),
+            )
+            conn.commit()
+            session.pop("webauthn_verified_at", None)
+        finally:
+            conn.close()
+
+        return jsonify(
+            {
+                "ok": True,
+                "check_in_at": now_iso,
+                "distance_meters": round(loc["distance"], 2),
+            }
+        )
+
+    @app.route("/api/attendance/check-out", methods=["POST"])
+    @login_required
+    def api_check_out():
+        data = request.get_json(silent=True) or {}
+        loc, err = _validate_attendance_request(data)
+        if err:
+            return err
+
+        now_cairo = datetime.now(CAIRO_TZ)
+        today_str = now_cairo.strftime("%Y-%m-%d")
+        now_iso = now_cairo.isoformat()
+
+        conn = get_connection()
+        try:
+            record = conn.execute(
+                "SELECT * FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
+                (g.user["id"], today_str),
+            ).fetchone()
+            if not record or not record["check_in_at"]:
+                return jsonify({"error": "لم يتم تسجيل الحضور اليوم بعد"}), 400
+            if record["check_out_at"]:
+                return jsonify({"error": "تم تسجيل الانصراف مسبقاً اليوم"}), 400
+
+            conn.execute(
+                """
+                UPDATE attendance_records
+                SET check_out_at = ?, check_out_lat = ?, check_out_lon = ?, check_out_distance = ?
+                WHERE id = ?
+                """,
+                (now_iso, loc["lat"], loc["lon"], loc["distance"], record["id"]),
+            )
+            conn.commit()
+            session.pop("webauthn_verified_at", None)
+        finally:
+            conn.close()
+
+        return jsonify(
+            {
+                "ok": True,
+                "check_out_at": now_iso,
+                "distance_meters": round(loc["distance"], 2),
+            }
+        )
+
+    return app
+
+
+if __name__ == "__main__":
+    application = create_app()
+    application.run(host="0.0.0.0", port=5000, debug=True)
