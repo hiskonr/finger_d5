@@ -91,7 +91,14 @@
                 {% else %}-{% endif %}
               </td>
               <td>{{ "%.1f م"|format(r.check_in_distance) if r.check_in_distance is not none else '-' }}</td>
-              <td><span class="badge badge-ok">{{ r.status }}</span></td>
+              <td>
+                <select onchange="updateAttStatus({{ r.id }}, this.value)" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;font-weight:600;background:{{ '#fef3c7' if r.status == 'متأخر' else '#dcfce7' }}">
+                  <option value="في الموعد" {% if r.status == 'في الموعد' %}selected{% endif %}>جاء في ميعاده</option>
+                  <option value="متأخر" {% if r.status == 'متأخر' %}selected{% endif %}>متأخر</option>
+                  <option value="مستأذن" {% if r.status == 'مستأذن' %}selected{% endif %}>مستأذن</option>
+                  <option value="خصم" {% if r.status == 'خصم' %}selected{% endif %}>خصم</option>
+                </select>
+              </td>
             </tr>
             {% else %}
             <tr><td colspan="8" style="text-align:center;color:#64748b">لا توجد تسجيلات حضور بعد</td></tr>
@@ -244,6 +251,13 @@
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ enabled })
       });
+    }
+    async function updateAttStatus(id, status) {
+      await fetch('/api/attendance/' + id + '/status', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ status })
+      });
+      location.reload();
     }
   </script>
 </body>

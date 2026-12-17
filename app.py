@@ -847,9 +847,21 @@ def create_app() -> Flask:
         now_cairo = datetime.now(CAIRO_TZ)
         today_str = now_cairo.strftime("%Y-%m-%d")
         now_iso = now_cairo.isoformat()
-        shift = data.get("shift", "مور")
-        if shift not in ("مور", "بتوين", "نايت"):
-            shift = "مور"
+        shift = data.get("shift", "Morning")
+        if shift not in ("Morning", "Between", "Night", "مور", "بتوين", "نايت"):
+            shift = "Morning"
+
+        # Determine late status based on shift & day of week
+        # Python weekday(): Mon=0..Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
+        hm = now_cairo.hour * 60 + now_cairo.minute
+        is_weekend = now_cairo.weekday() in (3, 4)  # Thursday & Friday
+        if shift in ("Morning", "مور"):
+            cutoff = 10 * 60 + 15
+        elif shift in ("Between", "بتوين"):
+            cutoff = 12 * 60 + 15
+        else:  # Night
+            cutoff = (16 * 60 + 15) if is_weekend else (15 * 60 + 15)
+        att_status = "متأخر" if hm > cutoff else "في الموعد"
 
         conn = get_connection()
         try:
@@ -864,7 +876,7 @@ def create_app() -> Flask:
                 """
                 INSERT INTO attendance_records
                 (user_id, branch_id, date_str, check_in_at, check_in_lat, check_in_lon, check_in_distance, method, status, shift)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'WebAuthn', 'في الموعد', ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'WebAuthn', ?, ?)
                 """,
                 (
                     g.user["id"],
@@ -874,6 +886,7 @@ def create_app() -> Flask:
                     loc["lat"],
                     loc["lon"],
                     loc["distance"],
+                    att_status,
                     shift,
                 ),
             )
@@ -889,6 +902,24 @@ def create_app() -> Flask:
                 "distance_meters": round(loc["distance"], 2),
             }
         )
+
+    @app.route("/api/attendance/<int:record_id>/status", methods=["POST"])
+    @admin_required
+    def api_update_attendance_status(record_id: int):
+        data = request.get_json(silent=True) or {}
+        new_status = data.get("status", "")
+        if new_status not in ("في الموعد", "مستأذن", "خصم", "متأخر"):
+            return jsonify({"error": "حالة غير صالحة"}), 400
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE attendance_records SET status = ? WHERE id = ?",
+                (new_status, record_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True, "status": new_status})
 
     @app.route("/api/attendance/check-out", methods=["POST"])
     @login_required
