@@ -1,0 +1,44 @@
+:root {
+  --bg: #f4f7fb;
+  --card: #ffffff;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --input-bg: #ffffff;
+  --primary: #1d63ed;
+}
+html.dark {
+  --bg: #0b1120;
+  --card: #111827;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --border: #1e293b;
+  --input-bg: #1e293b;
+  --primary: #3b82f6;
+}
+body {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+  transition: background 0.2s, color 0.2s;
+}
+.card, .sidebar, .bottom-nav {
+  background: var(--card) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+input, select {
+  background: var(--input-bg) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+th, td {
+  border-bottom-color: var(--border) !important;
+}
+.nexora-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}

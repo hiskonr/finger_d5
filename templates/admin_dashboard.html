@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>دوام — لوحة الإدارة</title>
+  <title>Nexora — Admin Dashboard</title>
+  <link rel="stylesheet" href="/static/nexora.css" />
+  <script src="/static/nexora.js"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
     body { margin: 0; background: #f4f7fb; color: #0f172a; display: flex; min-height: 100vh; }
@@ -36,8 +38,11 @@
   <aside class="sidebar">
     <div>
       <div class="brand">
-        <div class="logo">د</div>
-        <div><strong>دوام</strong><div style="font-size:12px;color:#64748b">إدارة الحضور</div></div>
+        <svg width="36" height="36" viewBox="0 0 40 40" fill="none">
+          <rect width="40" height="40" rx="10" fill="#1d63ed"/>
+          <path d="M11 29V11L29 29V11" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div><strong>Nexora</strong><div style="font-size:12px;color:#64748b">Admin Panel</div></div>
       </div>
       <nav class="nav">
         <a class="active" onclick="showTab('overview', this)">نظرة عامة</a>
@@ -229,11 +234,24 @@
 
     <div id="settings" class="section">
       <div class="card">
-        <h3 style="margin-top:0">إعدادات التحقق البيومتري</h3>
+        <h3 style="margin-top:0">Biometric Verification</h3>
         <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
           <input id="bio-toggle" type="checkbox" {% if biometric_enabled %}checked{% endif %} onchange="toggleBiometric(this.checked)" />
-          <span>تفعيل التحقق ببصمة الجهاز (WebAuthn) لتسجيل الحضور والانصراف</span>
+          <span>Enable WebAuthn device biometric verification</span>
         </label>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Appearance & Language (المظهر واللغة)</h3>
+        <div class="form-row">
+          <select id="admin-theme" onchange="setNexoraTheme(this.value)">
+            <option value="light">Light Theme</option>
+            <option value="dark">Dark Theme</option>
+          </select>
+          <select id="admin-lang" onchange="setNexoraLang(this.value)">
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </div>
       </div>
     </div>
   </main>

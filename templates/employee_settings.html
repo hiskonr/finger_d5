@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>دوام — أذونات الجهاز</title>
+  <title>Nexora — Settings</title>
+  <link rel="stylesheet" href="/static/nexora.css" />
+  <script src="/static/nexora.js"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
     body { margin: 0; background: #f4f7fb; color: #0f172a; padding-bottom: 80px; }
@@ -25,6 +27,20 @@
       <p style="font-size:13px;color:#64748b">الحالة: {{ 'جاهزة ومفعلة' if has_webauthn else 'غير مسجلة بعد' }}</p>
       <button class="btn" onclick="registerWebAuthn()">تسجيل بصمة الجهاز الآن</button>
       <div id="bio-msg" style="font-size:13px;margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <strong>Appearance & Language (المظهر واللغة)</strong>
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <select onchange="setNexoraTheme(this.value)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1">
+          <option value="light">Light Theme</option>
+          <option value="dark">Dark Theme</option>
+        </select>
+        <select onchange="setNexoraLang(this.value)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1">
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+        </select>
+      </div>
     </div>
 
     <div class="card">

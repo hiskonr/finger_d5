@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>دوام — تسجيل الدخول</title>
+  <title>Nexora — Sign In</title>
+  <link rel="stylesheet" href="/static/nexora.css" />
+  <script src="/static/nexora.js"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
     body { margin: 0; background: #f4f7fb; color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
@@ -22,10 +24,13 @@
 <body>
   <div class="card">
     <div class="brand">
-      <div class="logo">د</div>
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <rect width="40" height="40" rx="10" fill="#1d63ed"/>
+        <path d="M11 29V11L29 29V11" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
       <div>
-        <h1>دوام</h1>
-        <div class="sub">نظام إدارة الحضور والانصراف — فرع D5</div>
+        <h1>Nexora</h1>
+        <div class="sub">Attendance & Operations — D5</div>
       </div>
     </div>
     {% if error %}

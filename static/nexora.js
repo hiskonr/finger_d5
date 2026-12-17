@@ -1,0 +1,18 @@
+(function () {
+  const theme = localStorage.getItem('nexora_theme') || 'light';
+  const lang = localStorage.getItem('nexora_lang') || 'en';
+  if (theme === 'dark') document.documentElement.classList.add('dark');
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+
+  window.setNexoraTheme = function (t) {
+    localStorage.setItem('nexora_theme', t);
+    document.documentElement.classList.toggle('dark', t === 'dark');
+  };
+  window.setNexoraLang = function (l) {
+    localStorage.setItem('nexora_lang', l);
+    document.documentElement.lang = l;
+    document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+    location.reload();
+  };
+})();
