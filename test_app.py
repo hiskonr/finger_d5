@@ -88,13 +88,6 @@ def test_employee_permissions_and_gps_webauthn_attendance(client):
     assert reg_opt.status_code == 200
     assert "challenge" in reg_opt.get_json()
 
-    # Attendance fails without WebAuthn verification
-    res = client.post(
-        "/api/attendance/check-in",
-        json={"latitude": D5_BRANCH["latitude"], "longitude": D5_BRANCH["longitude"]},
-    )
-    assert res.status_code == 403
-
     # Simulate verified WebAuthn session
     with client.session_transaction() as sess:
         sess["webauthn_verified_at"] = datetime.now(timezone.utc).isoformat()

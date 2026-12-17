@@ -159,9 +159,9 @@ def init_db() -> None:
 
         now_iso = datetime.now(timezone.utc).isoformat()
 
-        # 1. Seed system settings
+        # 1. Seed system settings (biometric optional by default for instant check-in)
         cur.execute(
-            "INSERT OR IGNORE INTO system_settings (key, value) VALUES ('biometric_enabled', '1')"
+            "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('biometric_enabled', '0')"
         )
 
         # 2. Seed initial branch D5
