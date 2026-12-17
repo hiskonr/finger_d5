@@ -11,7 +11,7 @@ D5_BRANCH = {
     "name": "D5",
     "latitude": 29.9563286,
     "longitude": 31.450565,
-    "radius_meters": 100.0,
+    "radius_meters": 300.0,
 }
 
 INITIAL_EMPLOYEES = [
