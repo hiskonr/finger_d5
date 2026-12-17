@@ -211,10 +211,19 @@
         {% endif %}
         const shiftEl = document.getElementById('shift-select');
         const shift = shiftEl ? shiftEl.value : 'مور';
+        const payload = { latitude: loc.lat, longitude: loc.lon, shift };
+
+        if (!navigator.onLine) {
+          localStorage.setItem('dawam_pending_attendance', JSON.stringify({ type, payload, savedAt: new Date().toISOString() }));
+          msg.className = 'status ok';
+          msg.textContent = 'تم حفظ التسجيل أوفلاين! سيتم إرساله تلقائياً فور عودة الإنترنت.';
+          return;
+        }
+
         const res = await fetch('/api/attendance/' + type, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ latitude: loc.lat, longitude: loc.lon, shift })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'حدث خطأ');
@@ -226,6 +235,25 @@
         msg.textContent = e.message || e;
       }
     }
+
+    async function syncPendingAttendance() {
+      const raw = localStorage.getItem('dawam_pending_attendance');
+      if (!raw || !navigator.onLine) return;
+      try {
+        const pending = JSON.parse(raw);
+        const res = await fetch('/api/attendance/' + pending.type, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pending.payload)
+        });
+        if (res.ok) {
+          localStorage.removeItem('dawam_pending_attendance');
+          location.reload();
+        }
+      } catch (_) {}
+    }
+    window.addEventListener('online', syncPendingAttendance);
+    syncPendingAttendance();
   </script>
 </body>
 </html>
