@@ -145,6 +145,28 @@
           </tbody>
         </table>
       </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">ملاحظات استلام الـ Stock</h3>
+        <table>
+          <thead>
+            <tr><th>التاريخ</th><th>الموظف</th><th>الشفت</th><th>وقت الاستلام</th><th>الملاحظات</th></tr>
+          </thead>
+          <tbody>
+            {% for s in stock_records %}
+            <tr>
+              <td>{{ s.date_str }}</td>
+              <td>{{ s.employee_name }}</td>
+              <td><span class="badge badge-ok">{{ s.shift }}</span></td>
+              <td>{{ s.received_at[11:19] if s.received_at else '-' }}</td>
+              <td>{{ s.notes or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center;color:#64748b">لا توجد ملاحظات استلام Stock بعد</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div id="employees" class="section">

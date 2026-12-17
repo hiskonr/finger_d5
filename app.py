@@ -236,6 +236,14 @@ def create_app() -> Flask:
                 ORDER BY k.id DESC LIMIT 100
                 """
             ).fetchall()
+            stock_records = conn.execute(
+                """
+                SELECT s.*, u.name AS employee_name
+                FROM stock_records s
+                JOIN users u ON s.user_id = u.id
+                ORDER BY s.id DESC LIMIT 100
+                """
+            ).fetchall()
         finally:
             conn.close()
 
@@ -249,6 +257,7 @@ def create_app() -> Flask:
             employees=employees,
             biometric_enabled=biometric_enabled,
             kpi_records=kpi_records,
+            stock_records=stock_records,
         )
 
     # ── Admin API: Branches, Employees, Settings, Excel ─────────────────
@@ -564,6 +573,16 @@ def create_app() -> Flask:
             my_kpis=my_kpis,
             default_shift=today_att["shift"] if today_att else "مور",
         )
+
+    @app.route("/employee/stock")
+    @login_required
+    def employee_stock_page():
+        return render_template("employee_stock.html", user=g.user)
+
+    @app.route("/employee/departure")
+    @login_required
+    def employee_departure_page():
+        return render_template("employee_departure.html", user=g.user)
 
     @app.route("/api/kpi", methods=["POST"])
     @login_required
