@@ -26,7 +26,24 @@ body {
   border-color: var(--border) !important;
   color: var(--text) !important;
 }
-input, select {
+html.dark .nav a {
+  color: #94a3b8 !important;
+}
+html.dark .nav a.active, html.dark .nav a:hover {
+  background: #1e293b !important;
+  color: #60a5fa !important;
+}
+html.dark .btn-outline {
+  background: #1e293b !important;
+  color: #60a5fa !important;
+  border-color: #334155 !important;
+}
+html.dark .step-btn {
+  background: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+input, select, textarea {
   background: var(--input-bg) !important;
   color: var(--text) !important;
   border-color: var(--border) !important;

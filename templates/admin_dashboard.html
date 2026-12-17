@@ -75,6 +75,20 @@
       </div>
 
       <div class="card">
+        <h3 style="margin-top:0" data-en="Send Deduction Notice to Employee" data-ar="إرسال إشعار خصم لموظف">Send Deduction Notice to Employee</h3>
+        <div class="form-row">
+          <select id="ded-emp">
+            {% for e in employees %}
+            <option value="{{ e.id }}">{{ e.name }} ({{ e.email }})</option>
+            {% endfor %}
+          </select>
+          <input id="ded-amount" placeholder="Deduction / Amount (e.g. 1 day / 200 EGP)" />
+          <input id="ded-reason" placeholder="Reason / Comment (سبب الخصم)" style="flex:1;min-width:200px" />
+          <button class="btn btn-danger" onclick="sendDeduction()" data-en="Confirm Deduction" data-ar="تأكيد الخصم">Confirm Deduction</button>
+        </div>
+      </div>
+
+      <div class="card">
         <h3 style="margin-top:0">سجل الحضور اليومي</h3>
         <table>
           <thead>
@@ -307,6 +321,23 @@
         body: JSON.stringify({ status })
       });
       location.reload();
+    }
+    async function sendDeduction() {
+      const res = await fetch('/api/notifications', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          user_id: document.getElementById('ded-emp').value,
+          amount: document.getElementById('ded-amount').value,
+          reason: document.getElementById('ded-reason').value
+        })
+      });
+      if (res.ok) {
+        alert('تم إرسال إشعار الخصم للموظف بنجاح');
+        document.getElementById('ded-amount').value = '';
+        document.getElementById('ded-reason').value = '';
+      } else {
+        alert((await res.json()).error || 'Error');
+      }
     }
     setInterval(() => {
       if (document.getElementById('overview').classList.contains('active')) {

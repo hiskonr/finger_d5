@@ -77,42 +77,18 @@
         </div>
       </div>
 
-      <button class="btn" onclick="submitKpi()">حفظ KPI</button>
+      <button class="btn" onclick="submitKpi()" data-en="Save KPI" data-ar="حفظ KPI">Save KPI</button>
       <div id="kpi-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
-    </div>
-
-    <div class="card">
-      <h3 style="margin:0 0 8px;font-size:16px">استلام الـ Stock</h3>
-      <label for="stock-shift">الشفت</label>
-      <select id="stock-shift" style="margin-bottom:10px">
-        <option value="مور">مور (Morning)</option>
-        <option value="بتوين">بتوين (Between)</option>
-        <option value="نايت">نايت (Night)</option>
-      </select>
-      <input id="stock-notes" placeholder="ملاحظات استلام الـ Stock (اختياري)" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px" />
-      <button class="btn" style="background:#0f766e" onclick="submitStock()">تم استلام الـ Stock</button>
-      <div id="stock-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
-    </div>
-
-    <div class="card">
-      <h3 style="margin:0 0 8px;font-size:16px">مواعيد الانصراف</h3>
-      <label for="dep-shift">اختر الشفت</label>
-      <select id="dep-shift" style="margin-bottom:10px">
-        <option value="مور">مور (Morning)</option>
-        <option value="بتوين">بتوين (Between)</option>
-        <option value="نايت">نايت (Night)</option>
-      </select>
-      <button class="btn" style="background:#0f172a" onclick="submitDeparture()">تم (تسجيل الانصراف الآن)</button>
-      <div id="dep-msg" style="font-size:13px;margin-top:10px;text-align:center"></div>
     </div>
   </div>
 
   <nav class="bottom-nav">
-    <a href="/employee">الحضور</a>
+    <a href="/employee" data-en="Attendance" data-ar="الحضور">Attendance</a>
     <a href="/employee/kpi" class="active">KPI</a>
-    <a href="/employee/stock">الـ Stock</a>
-    <a href="/employee/departure">الانصراف</a>
-    <a href="/employee/settings">الإعدادات</a>
+    <a href="/employee/stock" data-en="Stock" data-ar="الـ Stock">Stock</a>
+    <a href="/employee/departure" data-en="Departure" data-ar="الانصراف">Departure</a>
+    <a href="/employee/notifications" data-en="Alerts" data-ar="الإشعارات">Alerts</a>
+    <a href="/employee/settings" data-en="Settings" data-ar="الإعدادات">Settings</a>
   </nav>
 
   <script>

@@ -32,11 +32,11 @@
     <div class="card">
       <strong>Appearance & Language (المظهر واللغة)</strong>
       <div style="display:flex;gap:10px;margin-top:10px">
-        <select onchange="setNexoraTheme(this.value)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1">
+        <select id="theme-select" onchange="setNexoraTheme(this.value)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1">
           <option value="light">Light Theme</option>
           <option value="dark">Dark Theme</option>
         </select>
-        <select onchange="setNexoraLang(this.value)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1">
+        <select id="lang-select" onchange="setNexoraLang(this.value)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1">
           <option value="en">English</option>
           <option value="ar">العربية</option>
         </select>
@@ -54,11 +54,12 @@
   </div>
 
   <nav class="bottom-nav">
-    <a href="/employee">الحضور</a>
+    <a href="/employee" data-en="Attendance" data-ar="الحضور">Attendance</a>
     <a href="/employee/kpi">KPI</a>
-    <a href="/employee/stock">الـ Stock</a>
-    <a href="/employee/departure">الانصراف</a>
-    <a href="/employee/settings" class="active">الإعدادات</a>
+    <a href="/employee/stock" data-en="Stock" data-ar="الـ Stock">Stock</a>
+    <a href="/employee/departure" data-en="Departure" data-ar="الانصراف">Departure</a>
+    <a href="/employee/notifications" data-en="Alerts" data-ar="الإشعارات">Alerts</a>
+    <a href="/employee/settings" class="active" data-en="Settings" data-ar="الإعدادات">Settings</a>
   </nav>
 
   <script>

@@ -584,6 +584,43 @@ def create_app() -> Flask:
     def employee_departure_page():
         return render_template("employee_departure.html", user=g.user)
 
+    @app.route("/employee/notifications")
+    @login_required
+    def employee_notifications_page():
+        conn = get_connection()
+        try:
+            notes = conn.execute(
+                "SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+                (g.user["id"],),
+            ).fetchall()
+        finally:
+            conn.close()
+        return render_template("employee_notifications.html", user=g.user, notifications=notes)
+
+    @app.route("/api/notifications", methods=["POST"])
+    @admin_required
+    def api_create_notification():
+        data = request.get_json(silent=True) or {}
+        try:
+            user_id = int(data["user_id"])
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"error": "Invalid employee"}), 400
+        amount = (data.get("amount") or "").strip()
+        reason = (data.get("reason") or "").strip()
+        if not reason:
+            return jsonify({"error": "Reason is required"}), 400
+        now_cairo = datetime.now(CAIRO_TZ).isoformat()
+        conn = get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO notifications (user_id, title, reason, amount, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user_id, "إشعار خصم / Deduction Notice", reason, amount, now_cairo),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"ok": True}), 201
+
     @app.route("/api/kpi", methods=["POST"])
     @login_required
     def api_submit_kpi():

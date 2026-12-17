@@ -32,10 +32,15 @@
 <body>
   <div class="container">
     <div class="header">
-      <strong>دوام</strong>
+      <div class="nexora-brand">
+        <svg width="30" height="30" viewBox="0 0 40 40" fill="none">
+          <rect width="40" height="40" rx="10" fill="#1d63ed"/>
+          <path d="M11 29V11L29 29V11" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Nexora</span>
+      </div>
       <div>
-        <span class="pill">بوابة الموظف</span>
-        <a href="/logout" class="pill" style="background:#fee2e2;color:#b91c1c">خروج</a>
+        <a href="/logout" class="pill" style="background:#fee2e2;color:#b91c1c" data-en="Sign Out" data-ar="خروج">Sign Out</a>
       </div>
     </div>
 
@@ -86,11 +91,12 @@
   </div>
 
   <nav class="bottom-nav">
-    <a href="/employee" class="active">الحضور</a>
+    <a href="/employee" class="active" data-en="Attendance" data-ar="الحضور">Attendance</a>
     <a href="/employee/kpi">KPI</a>
-    <a href="/employee/stock">الـ Stock</a>
-    <a href="/employee/departure">الانصراف</a>
-    <a href="/employee/settings">الإعدادات</a>
+    <a href="/employee/stock" data-en="Stock" data-ar="الـ Stock">Stock</a>
+    <a href="/employee/departure" data-en="Departure" data-ar="الانصراف">Departure</a>
+    <a href="/employee/notifications" data-en="Alerts" data-ar="الإشعارات">Alerts</a>
+    <a href="/employee/settings" data-en="Settings" data-ar="الإعدادات">Settings</a>
   </nav>
 
   <script>
