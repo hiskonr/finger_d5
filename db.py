@@ -9,8 +9,8 @@ ph = PasswordHasher()
 
 D5_BRANCH = {
     "name": "D5",
-    "latitude": 30.013294155557,
-    "longitude": 31.613674163818,
+    "latitude": 29.9563286,
+    "longitude": 31.450565,
     "radius_meters": 100.0,
 }
 
@@ -149,6 +149,10 @@ def init_db() -> None:
             d5_id = cur.lastrowid
         else:
             d5_id = branch_row["id"]
+            cur.execute(
+                "UPDATE branches SET latitude = ?, longitude = ?, radius_meters = ? WHERE id = ?",
+                (D5_BRANCH["latitude"], D5_BRANCH["longitude"], D5_BRANCH["radius_meters"], d5_id),
+            )
 
         # 3. Seed initial ADMIN account from environment variables (no duplicates)
         admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
