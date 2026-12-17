@@ -90,7 +90,16 @@
                   </a>
                 {% else %}-{% endif %}
               </td>
-              <td>{{ "%.1f م"|format(r.check_in_distance) if r.check_in_distance is not none else '-' }}</td>
+              <td>
+                {% if r.check_in_distance is not none %}
+                  {{ "%.1f م"|format(r.check_in_distance) }}
+                  {% if r.check_in_distance <= 195 %}
+                    <span class="badge badge-ok">داخل النطاق</span>
+                  {% else %}
+                    <span class="badge" style="background:#fee2e2;color:#b91c1c">خارج النطاق</span>
+                  {% endif %}
+                {% else %}-{% endif %}
+              </td>
               <td>
                 <select onchange="updateAttStatus({{ r.id }}, this.value)" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;font-weight:600;background:{{ '#fef3c7' if r.status == 'متأخر' else '#dcfce7' }}">
                   <option value="في الموعد" {% if r.status == 'في الموعد' %}selected{% endif %}>جاء في ميعاده</option>

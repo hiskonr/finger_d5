@@ -35,7 +35,7 @@ def test_initial_seeding_and_no_duplicates(client):
         assert branches[0]["name"] == "D5"
         assert branches[0]["latitude"] == D5_BRANCH["latitude"]
         assert branches[0]["longitude"] == D5_BRANCH["longitude"]
-        assert branches[0]["radius_meters"] == 300.0
+        assert branches[0]["radius_meters"] == 195.0
 
         admins = conn.execute("SELECT * FROM users WHERE role = 'ADMIN'").fetchall()
         assert len(admins) == 1
@@ -92,13 +92,13 @@ def test_employee_permissions_and_gps_webauthn_attendance(client):
     with client.session_transaction() as sess:
         sess["webauthn_verified_at"] = datetime.now(timezone.utc).isoformat()
 
-    # Outside 300m radius (~1km away) -> rejected
+    # Outside 195m radius (~1km away) -> rejected
     res = client.post(
         "/api/attendance/check-in",
         json={"latitude": 29.9663286, "longitude": 31.450565},
     )
     assert res.status_code == 400
-    assert res.get_json()["distance_meters"] > 300.0
+    assert res.get_json()["distance_meters"] > 195.0
 
     # Inside 100m radius (exact D5 coordinates) -> accepted
     res = client.post(
