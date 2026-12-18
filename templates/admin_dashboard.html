@@ -51,6 +51,7 @@
       <nav class="nav">
         <a class="active" onclick="showTab('overview', this)">نظرة عامة</a>
         <a onclick="showTab('kpi', this)">KPI المبيعات</a>
+        <a onclick="showTab('missing', this)">عدم التسجيل</a>
         <a onclick="showTab('employees', this)">الموظفون</a>
         <a onclick="showTab('branches', this)">مواقع العمل (الفروع)</a>
         <a onclick="showTab('settings', this)">الإعدادات</a>
@@ -190,10 +191,12 @@
           </tbody>
         </table>
       </div>
+    </div>
 
+    <div id="missing" class="section">
       <div class="card" style="background:#0f172a !important;color:#f8fafc !important;border:1px solid #1e293b !important;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-          <h3 style="margin:0;color:#f8fafc">عدم التسجيل (نهاية اليوم)</h3>
+          <h3 style="margin:0;color:#f8fafc">عدم التسجيل (نهاية اليوم 11:59 PM)</h3>
           <a href="/api/missing/export" class="btn">سحب شيت Excel (عدم التسجيل)</a>
         </div>
         <table>
@@ -214,7 +217,7 @@
               <td>{% if m.missing_kpi %}<span class="badge" style="background:#7f1d1d;color:#fecaca">لم يسلم KPI</span>{% else %}<span class="badge badge-ok">تم</span>{% endif %}</td>
             </tr>
             {% else %}
-            <tr><td colspan="4" style="text-align:center;color:#94a3b8">جميع الموظفين أتموا التسجيل اليوم</td></tr>
+            <tr><td colspan="4" style="text-align:center;color:#94a3b8">يتم عرض تقرير عدم التسجيل تلقائياً في نهاية اليوم الساعة 11:59 مساءً</td></tr>
             {% endfor %}
           </tbody>
         </table>

@@ -245,35 +245,38 @@ def create_app() -> Flask:
                 """
             ).fetchall()
 
+            now_cairo = datetime.now(CAIRO_TZ)
+            is_end_of_day = (now_cairo.hour == 23 and now_cairo.minute >= 59)
             missing_records = []
-            for emp in employees:
-                att_row = conn.execute(
-                    "SELECT check_in_at, check_out_at FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
-                    (emp["id"], today_str),
-                ).fetchone()
-                dep_row = conn.execute(
-                    "SELECT id FROM shift_departures WHERE user_id = ? AND date_str = ? LIMIT 1",
-                    (emp["id"], today_str),
-                ).fetchone()
-                kpi_row = conn.execute(
-                    "SELECT id FROM kpi_records WHERE user_id = ? AND date_str = ? LIMIT 1",
-                    (emp["id"], today_str),
-                ).fetchone()
+            if is_end_of_day:
+                for emp in employees:
+                    att_row = conn.execute(
+                        "SELECT check_in_at, check_out_at FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
+                        (emp["id"], today_str),
+                    ).fetchone()
+                    dep_row = conn.execute(
+                        "SELECT id FROM shift_departures WHERE user_id = ? AND date_str = ? LIMIT 1",
+                        (emp["id"], today_str),
+                    ).fetchone()
+                    kpi_row = conn.execute(
+                        "SELECT id FROM kpi_records WHERE user_id = ? AND date_str = ? LIMIT 1",
+                        (emp["id"], today_str),
+                    ).fetchone()
 
-                m_in = not (att_row and att_row["check_in_at"])
-                m_out = not ((att_row and att_row["check_out_at"]) or dep_row)
-                m_kpi = not kpi_row
-                if m_in or m_out or m_kpi:
-                    missing_records.append(
-                        {
-                            "date_str": today_str,
-                            "name": emp["name"],
-                            "email": emp["email"],
-                            "missing_checkin": m_in,
-                            "missing_checkout": m_out,
-                            "missing_kpi": m_kpi,
-                        }
-                    )
+                    m_in = not (att_row and att_row["check_in_at"])
+                    m_out = not ((att_row and att_row["check_out_at"]) or dep_row)
+                    m_kpi = not kpi_row
+                    if m_in or m_out or m_kpi:
+                        missing_records.append(
+                            {
+                                "date_str": today_str,
+                                "name": emp["name"],
+                                "email": emp["email"],
+                                "missing_checkin": m_in,
+                                "missing_checkout": m_out,
+                                "missing_kpi": m_kpi,
+                            }
+                        )
         finally:
             conn.close()
 
