@@ -717,14 +717,28 @@ def create_app() -> Flask:
         today_str = now_cairo.strftime("%Y-%m-%d")
         conn = get_connection()
         try:
-            conn.execute(
-                """
-                INSERT INTO kpi_records
-                (user_id, date_str, shift, customers_count, invoices_count, named_fofa_count, unnamed_count, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (g.user["id"], today_str, shift, customers, invoices, named_fofa, unnamed, now_cairo.isoformat()),
-            )
+            existing = conn.execute(
+                "SELECT id FROM kpi_records WHERE user_id = ? AND date_str = ? AND shift = ? ORDER BY id DESC LIMIT 1",
+                (g.user["id"], today_str, shift),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE kpi_records
+                    SET customers_count = ?, invoices_count = ?, named_fofa_count = ?, unnamed_count = ?, created_at = ?
+                    WHERE id = ?
+                    """,
+                    (customers, invoices, named_fofa, unnamed, now_cairo.isoformat(), existing["id"]),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO kpi_records
+                    (user_id, date_str, shift, customers_count, invoices_count, named_fofa_count, unnamed_count, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (g.user["id"], today_str, shift, customers, invoices, named_fofa, unnamed, now_cairo.isoformat()),
+                )
             conn.commit()
         finally:
             conn.close()
