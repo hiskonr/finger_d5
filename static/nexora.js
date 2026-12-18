@@ -16,4 +16,8 @@
     localStorage.setItem('nexora_theme', t);
     document.documentElement.classList.toggle('dark', t === 'dark');
   };
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+  }
 })();
