@@ -186,6 +186,35 @@
           </tbody>
         </table>
       </div>
+
+      <div class="card" style="background:#0f172a !important;color:#f8fafc !important;border:1px solid #1e293b !important;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <h3 style="margin:0;color:#f8fafc">عدم التسجيل (نهاية اليوم)</h3>
+          <a href="/api/missing/export" class="btn">سحب شيت Excel (عدم التسجيل)</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="color:#94a3b8">الموظف</th>
+              <th style="color:#94a3b8">عدم الحضور</th>
+              <th style="color:#94a3b8">عدم الانصراف</th>
+              <th style="color:#94a3b8">عدم تسليم الـ KPI</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in missing_records %}
+            <tr>
+              <td>{{ m.name }}</td>
+              <td>{% if m.missing_checkin %}<span class="badge" style="background:#7f1d1d;color:#fecaca">لم يسجل حضور</span>{% else %}<span class="badge badge-ok">تم</span>{% endif %}</td>
+              <td>{% if m.missing_checkout %}<span class="badge" style="background:#7f1d1d;color:#fecaca">لم يسجل انصراف</span>{% else %}<span class="badge badge-ok">تم</span>{% endif %}</td>
+              <td>{% if m.missing_kpi %}<span class="badge" style="background:#7f1d1d;color:#fecaca">لم يسلم KPI</span>{% else %}<span class="badge badge-ok">تم</span>{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" style="text-align:center;color:#94a3b8">جميع الموظفين أتموا التسجيل اليوم</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div id="employees" class="section">

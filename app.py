@@ -244,6 +244,36 @@ def create_app() -> Flask:
                 ORDER BY s.id DESC LIMIT 100
                 """
             ).fetchall()
+
+            missing_records = []
+            for emp in employees:
+                att_row = conn.execute(
+                    "SELECT check_in_at, check_out_at FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
+                    (emp["id"], today_str),
+                ).fetchone()
+                dep_row = conn.execute(
+                    "SELECT id FROM shift_departures WHERE user_id = ? AND date_str = ? LIMIT 1",
+                    (emp["id"], today_str),
+                ).fetchone()
+                kpi_row = conn.execute(
+                    "SELECT id FROM kpi_records WHERE user_id = ? AND date_str = ? LIMIT 1",
+                    (emp["id"], today_str),
+                ).fetchone()
+
+                m_in = not (att_row and att_row["check_in_at"])
+                m_out = not ((att_row and att_row["check_out_at"]) or dep_row)
+                m_kpi = not kpi_row
+                if m_in or m_out or m_kpi:
+                    missing_records.append(
+                        {
+                            "date_str": today_str,
+                            "name": emp["name"],
+                            "email": emp["email"],
+                            "missing_checkin": m_in,
+                            "missing_checkout": m_out,
+                            "missing_kpi": m_kpi,
+                        }
+                    )
         finally:
             conn.close()
 
@@ -258,6 +288,7 @@ def create_app() -> Flask:
             biometric_enabled=biometric_enabled,
             kpi_records=kpi_records,
             stock_records=stock_records,
+            missing_records=missing_records,
         )
 
     # ── Admin API: Branches, Employees, Settings, Excel ─────────────────
@@ -498,6 +529,49 @@ def create_app() -> Flask:
             buf,
             as_attachment=True,
             download_name="dawam_kpi_report.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    @app.route("/api/missing/export", methods=["GET"])
+    @admin_required
+    def api_export_missing_excel():
+        today_str = datetime.now(CAIRO_TZ).strftime("%Y-%m-%d")
+        conn = get_connection()
+        try:
+            employees = conn.execute(
+                "SELECT id, name, email FROM users WHERE role = 'EMPLOYEE' ORDER BY id"
+            ).fetchall()
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "عدم التسجيل"
+            ws.append(["Date", "Employee Name", "Email", "Missing Check-In", "Missing Check-Out", "Missing KPI"])
+            for emp in employees:
+                att_row = conn.execute(
+                    "SELECT check_in_at, check_out_at FROM attendance_records WHERE user_id = ? AND date_str = ? ORDER BY id DESC LIMIT 1",
+                    (emp["id"], today_str),
+                ).fetchone()
+                dep_row = conn.execute(
+                    "SELECT id FROM shift_departures WHERE user_id = ? AND date_str = ? LIMIT 1",
+                    (emp["id"], today_str),
+                ).fetchone()
+                kpi_row = conn.execute(
+                    "SELECT id FROM kpi_records WHERE user_id = ? AND date_str = ? LIMIT 1",
+                    (emp["id"], today_str),
+                ).fetchone()
+                m_in = "نعم (لم يسجل)" if not (att_row and att_row["check_in_at"]) else "لا"
+                m_out = "نعم (لم يسجل)" if not ((att_row and att_row["check_out_at"]) or dep_row) else "لا"
+                m_kpi = "نعم (لم يسلم)" if not kpi_row else "لا"
+                ws.append([today_str, emp["name"], emp["email"], m_in, m_out, m_kpi])
+        finally:
+            conn.close()
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return send_file(
+            buf,
+            as_attachment=True,
+            download_name="nexora_missing_records.xlsx",
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
 
